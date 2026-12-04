@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com https://alcdn.msauth.net; style-src 'self' 'unsafe-inline' https://accounts.google.com; connect-src *; frame-src https://accounts.google.com https://login.microsoftonline.com; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com https://alcdn.msauth.net; style-src 'self' 'unsafe-inline' https://accounts.google.com; connect-src 'self' https://generativelanguage.googleapis.com https://www.googleapis.com https://tasks.googleapis.com https://graph.microsoft.com https://login.microsoftonline.com https://accounts.google.com https://api.openai.com https://openrouter.ai http://localhost:* http://127.0.0.1:*; frame-src https://accounts.google.com https://login.microsoftonline.com; img-src 'self' data:; object-src 'none'; base-uri 'none'">
 <meta name="theme-color" content="#0d1117">
 <title>2Dev Lineage Studio</title>
 <link rel="manifest" href="./manifest.json">
@@ -119,6 +119,8 @@
   <label>Model <input id="modelIn" placeholder="gemini-2.0-flash / gpt-4o-mini / llama3"></label>
   <label>Base URL (OpenAI-compatible) <input id="baseIn" placeholder="https://api.openai.com/v1 or http://localhost:11434/v1"></label>
   <label>API key <input id="keyIn" type="password" autocomplete="off"></label>
+  <div class="row"><button id="orBtn" type="button">Get key via OpenRouter (OAuth)</button></div>
+  <p class="muted">CSP only allows the listed API hosts plus localhost; edit connect-src in index.html for other custom endpoints.</p>
   <label>Google OAuth Client ID <input id="gidIn" autocomplete="off"></label>
   <label>Microsoft (Entra) Client ID <input id="midIn" autocomplete="off"></label>
   <div class="row end"><button id="settingsClose" class="primary">Save</button></div>

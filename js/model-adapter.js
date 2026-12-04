@@ -1,10 +1,41 @@
 // BYOK model adapter: Gemini REST or any OpenAI-compatible /v1/chat/completions endpoint.
 // messages: [{ role: 'system'|'user'|'assistant', content }]
+// Header values must be Latin-1; reject pasted smart quotes, ellipses, zero-width chars etc.
+export function cleanKey(key) {
+  const k = String(key || '').trim();
+  if (/[^\x21-\x7E]/.test(k)) throw new Error('API key contains invalid characters (spaces or non-ASCII). Re-paste it as plain text.');
+  return k;
+}
+
+// OpenRouter OAuth PKCE: redirect out, then exchange ?code= for an API key.
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+export async function startOpenRouterAuth() {
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
+  const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  sessionStorage.setItem('2dev:or_verifier', verifier);
+  const cb = location.origin + location.pathname;
+  location.href = `https://openrouter.ai/auth?callback_url=${encodeURIComponent(cb)}&code_challenge=${challenge}&code_challenge_method=S256`;
+}
+export async function finishOpenRouterAuth() {
+  const code = new URLSearchParams(location.search).get('code');
+  const verifier = sessionStorage.getItem('2dev:or_verifier');
+  if (!code || !verifier) return null;
+  history.replaceState(null, '', location.pathname);
+  sessionStorage.removeItem('2dev:or_verifier');
+  const r = await fetch('https://openrouter.ai/api/v1/auth/keys', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code, code_verifier: verifier, code_challenge_method: 'S256' })
+  });
+  if (!r.ok) throw new Error(`OpenRouter ${r.status}`);
+  return cleanKey((await r.json()).key);
+}
+
 export class ModelAdapter {
   constructor(cfg) { this.cfg = cfg; }
 
   async send(messages) {
-    const { provider, apiKey, model, baseUrl } = this.cfg;
+    const { provider, model, baseUrl } = this.cfg;
+    const apiKey = cleanKey(this.cfg.apiKey);
     if (provider === 'gemini') return this.#gemini(messages, apiKey, model || 'gemini-2.0-flash');
     return this.#openai(messages, apiKey, model, baseUrl || 'https://api.openai.com/v1');
   }

@@ -7,7 +7,7 @@ import {
   googleToken, msToken
 } from './storage-driver.js';
 import { LocalTaskDriver, GoogleTasksDriver, MicrosoftToDoDriver } from './task-driver.js';
-import { ModelAdapter } from './model-adapter.js';
+import { ModelAdapter, cleanKey, startOpenRouterAuth, finishOpenRouterAuth } from './model-adapter.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -375,15 +375,26 @@ function bind() {
     $('keyIn').value = settings.apiKey; $('gidIn').value = settings.gid; $('midIn').value = settings.mid;
     $('settingsModal').showModal();
   };
-  $('settingsClose').onclick = () => {
+  $('orBtn').onclick = () => guard(startOpenRouterAuth);
+  $('settingsClose').onclick = () => { try { cleanKey($('keyIn').value); } catch (e) { return status(e.message, true); }
+
     localStorage.setItem('2dev:provider', $('provSel').value); localStorage.setItem('2dev:model', $('modelIn').value.trim());
     localStorage.setItem('2dev:base', $('baseIn').value.trim()); localStorage.setItem('2dev:gid', $('gidIn').value.trim());
-    localStorage.setItem('2dev:mid', $('midIn').value.trim()); sessionStorage.setItem('2dev:key', $('keyIn').value);
+    localStorage.setItem('2dev:mid', $('midIn').value.trim()); sessionStorage.setItem('2dev:key', cleanKey($('keyIn').value));
     $('settingsModal').close(); status('Settings saved');
   };
 }
 
 bind();
+guard(async () => {
+  const key = await finishOpenRouterAuth();
+  if (!key) return;
+  sessionStorage.setItem('2dev:key', key);
+  localStorage.setItem('2dev:provider', 'openai');
+  localStorage.setItem('2dev:base', 'https://openrouter.ai/api/v1');
+  if (!settings.model || !settings.model.includes('/')) localStorage.setItem('2dev:model', 'openai/gpt-4o-mini');
+  status('OpenRouter key received (kept in sessionStorage)');
+});
 guard(async () => { await refreshNotes(); await refreshTasks(); await renderAll(); renderGate(); });
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
