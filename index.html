@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com https://alcdn.msauth.net; style-src 'self' 'unsafe-inline' https://accounts.google.com; connect-src *; frame-src https://accounts.google.com https://login.microsoftonline.com; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+<meta name="theme-color" content="#0d1117">
+<title>2Dev Lineage Studio</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<header id="topbar">
+  <strong>2Dev Lineage Studio</strong>
+  <label>Storage
+    <select id="driverSel">
+      <option value="local">Local (browser)</option>
+      <option value="sim-google">Simulator: Google Drive</option>
+      <option value="sim-onedrive">Simulator: OneDrive</option>
+      <option value="google-drive">Google Drive (live)</option>
+      <option value="onedrive">OneDrive (live)</option>
+    </select>
+  </label>
+  <span id="status" role="status"></span>
+  <button id="settingsBtn">Settings</button>
+</header>
+
+<main id="panes">
+  <aside id="vault" aria-label="Source Vault">
+    <div class="row"><h2>Source Vault</h2><button id="newBtn">+ New 0x</button></div>
+    <ul id="noteList" class="list"></ul>
+    <h3>Cloud simulator</h3>
+    <button id="simEditBtn" title="Bumps the remote ETag so the next overwrite hits a 412 conflict">Simulate remote edit</button>
+    <h3>Version history</h3>
+    <ul id="versionList" class="list"></ul>
+  </aside>
+
+  <section id="canvas" aria-label="Authorship Canvas">
+    <div class="row">
+      <input id="titleInput" aria-label="Title" placeholder="Title">
+      <span id="depthBadge" class="badge"></span>
+    </div>
+    <textarea id="editor" spellcheck="true" placeholder="Write Markdown here…"></textarea>
+    <div class="row">
+      <button id="saveBranchBtn" class="primary">Save as branch (+1x)</button>
+      <button id="overwriteBtn">CAS overwrite…</button>
+      <span id="driftNote" class="muted"></span>
+    </div>
+    <h3>Preview</h3>
+    <article id="preview"></article>
+  </section>
+
+  <aside id="inspector" aria-label="Context and Governance">
+    <h2>Context window</h2>
+    <div class="row">
+      <select id="limitSel" aria-label="Window limit">
+        <option value="32000">32k</option>
+        <option value="128000" selected>128k</option>
+        <option value="1000000">1M</option>
+      </select>
+      <span id="gaugeText" class="muted"></span>
+    </div>
+    <div id="gauge" role="img" aria-label="Context token gauge"><div id="gAnchor"></div><div id="gTurns"></div></div>
+    <div class="legend"><span class="dot a"></span>Pinned 0x <span id="aTok">0</span>
+      <span class="dot t"></span>Turns <span id="tTok">0</span></div>
+    <div class="row">
+      <button id="pruneBtn">Prune rolling turns</button>
+      <button id="reanchorBtn">Re-anchor to 0x root</button>
+    </div>
+    <label class="check"><input type="checkbox" id="pinToggle"> Pin current note in context</label>
+
+    <h2>Assistant</h2>
+    <div id="chat" aria-live="polite"></div>
+    <div class="row">
+      <input id="chatInput" placeholder="Ask the model…">
+      <button id="sendBtn" class="primary">Send</button>
+    </div>
+
+    <h2>Tool gate</h2>
+    <div id="gate" class="muted">No pending AI write.</div>
+
+    <h2>Envelope (JSON-LD)</h2>
+    <pre id="envView"></pre>
+
+    <h2>Tasks</h2>
+    <div class="row">
+      <select id="taskDriverSel" aria-label="Task driver">
+        <option value="local">Local queue</option>
+        <option value="google">Google Tasks</option>
+        <option value="microsoft">Microsoft To Do</option>
+      </select>
+    </div>
+    <div class="row"><input id="taskTitle" placeholder="New task"><input id="taskDue" type="date"><button id="taskAdd">Add</button></div>
+    <ul id="taskList" class="list"></ul>
+  </aside>
+</main>
+
+<footer id="voiceBar">
+  <button id="micBtn" aria-pressed="false">🎤 Dictate</button>
+  <span id="voiceText" class="muted">Speech appends to the current note.</span>
+</footer>
+
+<dialog id="diffModal">
+  <h2 id="diffTitle"></h2>
+  <p id="diffMsg" class="muted"></p>
+  <div class="diffgrid">
+    <div><h4 id="diffLeftT">Before</h4><pre id="diffLeft"></pre></div>
+    <div><h4 id="diffRightT">After</h4><pre id="diffRight"></pre></div>
+  </div>
+  <div class="row end" id="diffBtns"></div>
+</dialog>
+
+<dialog id="settingsModal">
+  <h2>Settings (BYOK)</h2>
+  <p class="muted">Keys stay in this browser only. API key and tokens use sessionStorage; client IDs use localStorage.</p>
+  <label>Provider
+    <select id="provSel"><option value="gemini">Gemini</option><option value="openai">OpenAI-compatible</option></select></label>
+  <label>Model <input id="modelIn" placeholder="gemini-2.0-flash / gpt-4o-mini / llama3"></label>
+  <label>Base URL (OpenAI-compatible) <input id="baseIn" placeholder="https://api.openai.com/v1 or http://localhost:11434/v1"></label>
+  <label>API key <input id="keyIn" type="password" autocomplete="off"></label>
+  <label>Google OAuth Client ID <input id="gidIn" autocomplete="off"></label>
+  <label>Microsoft (Entra) Client ID <input id="midIn" autocomplete="off"></label>
+  <div class="row end"><button id="settingsClose" class="primary">Save</button></div>
+</dialog>
+
+<script type="module" src="./js/app.js"></script>
+</body>
+</html>
