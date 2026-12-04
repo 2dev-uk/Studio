@@ -140,14 +140,21 @@ function renderAll() {
   const log = $('chat-log');
   log.innerHTML = '';
   const visible = state.history.filter((m) => !m.hidden);
-  if (!visible.length) {
-    log.innerHTML = '<div class="my-auto text-center p-4 text-xs text-slate-400">Connect an AI key (top right), then say hi. Switch a reply to single document mode (📄) to keep one live document.</div>';
+  const doc = visible.find((m) => m.id === state.pinnedId && m.role === 'model' && !m.variants);
+  const chat = visible.filter((m) => m !== doc);
+  if (!chat.length) {
+    log.innerHTML = '<div class="my-auto text-center p-4 text-xs text-slate-400">Connect an AI key (top right), then say hi. Use File editor mode to keep one live document instead of a string of replies.</div>';
   }
-  visible.forEach((m) => log.appendChild(bubbleEl(m)));
-  document.body.classList.toggle('doc-mode', visible.some((m) => m.id === state.pinnedId));
-  // With a document open, keep the chat above it in view rather than jumping to the very bottom.
-  const doc = log.querySelector(`[data-id="${state.pinnedId}"]`);
-  log.scrollTop = doc ? Math.max(0, doc.offsetTop - log.offsetTop - 56) : log.scrollHeight;
+  chat.forEach((m) => log.appendChild(bubbleEl(m)));
+  log.scrollTop = log.scrollHeight;
+  // The document lives in its own full-width section below the chat.
+  $('doc-section').classList.toggle('hidden', !doc);
+  $('doc-body').replaceChildren(...(doc ? [bubbleEl(doc)] : []));
+  document.body.classList.toggle('doc-mode', !!doc);
+  const nd = $('new-doc');
+  nd.textContent = doc ? '💬 Chat mode' : '📄 File editor mode';
+  nd.title = doc ? 'Back to chat mode: the document stays in the chat as a normal reply' : 'Switch to file editor mode: one document the AI revises instead of a string of replies';
+  $('chat-pause').disabled = !state.busy;
   renderGauge();
 }
 const fmtElapsed = (ms) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -175,7 +182,7 @@ function copyText(t) {
   try { document.execCommand('copy'); } catch (e) {}
   ta.remove();
 }
-$('chat-log').addEventListener('click', (e) => {
+const onLogClick = (e) => {
   const btn = e.target.closest('button[data-a]'); if (!btn) return;
   const id = +btn.closest('[data-id]').dataset.id;
   const idx = state.history.findIndex((m) => m.id === id), m = state.history[idx];
@@ -214,13 +221,21 @@ $('chat-log').addEventListener('click', (e) => {
     if (!state.history.some((x) => x.id === state.pinnedId)) state.pinnedId = null;
     renderTray(); renderAll();
   }
-});
+};
 
-$('chat-log').addEventListener('input', (e) => {
+$('chat-log').addEventListener('click', onLogClick);
+$('doc-body').addEventListener('click', onLogClick);
+const onDraftInput = (e) => {
   if (e.target.dataset.draft === undefined) return;
   const m = state.history.find((x) => x.id === +e.target.closest('[data-id]').dataset.id); if (m) m.draft = e.target.value;
-});
+};
+$('chat-log').addEventListener('input', onDraftInput);
+$('doc-body').addEventListener('input', onDraftInput);
+$('chat-pause').onclick = () => state.abort?.abort();
 $('new-doc').onclick = () => {
+  if (state.pinnedId !== null && state.history.some((x) => x.id === state.pinnedId && !x.variants)) {
+    state.history.forEach((x) => { x.pinned = false; }); state.pinnedId = null; renderAll(); return;
+  }
   state.history.forEach((x) => { x.pinned = false; });
   const m = { id: state.nextId++, role: 'model', text: '', parts: [{ text: '' }], pinned: true, by: 'You', time: time(), editing: true, draft: '' };
   state.history.push(m); state.pinnedId = m.id; vers(m); renderAll();
@@ -256,6 +271,7 @@ function syncSend() {
   const show = state.busy || hasPayload();
   btn.classList.toggle('hidden', !show);
   btn.classList.toggle('flex', show);
+  $('chat-pause').disabled = !state.busy;
   $('send-icon').textContent = state.busy ? '■' : '➤';
   btn.title = state.busy ? 'Stop' : 'Send';
   btn.className = btn.className.replace(/bg-(sky|rose)-\d+ hover:bg-(sky|rose)-\d+/, state.busy ? 'bg-rose-500 hover:bg-rose-400' : 'bg-sky-500 hover:bg-sky-400');

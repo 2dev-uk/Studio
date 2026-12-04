@@ -32,7 +32,7 @@ body{min-height:100dvh;padding:env(safe-area-inset-top,0) env(safe-area-inset-ri
 @keyframes spin{to{transform:rotate(360deg)}}.spin{width:14px;height:14px;border:2px solid #334155;border-top-color:#38bdf8;border-radius:50%;animation:spin .8s linear infinite;display:inline-block}
 .code-view{background:#090d16;border:1px solid #1e293b;border-radius:.65rem;padding:.65rem .8rem;overflow:auto;max-height:28rem;font:12px/1.5 'JetBrains Mono',monospace;color:#cbd5e1;white-space:pre}
 .tk-c{color:#64748b;font-style:italic}.tk-s{color:#6ee7b7}.tk-n{color:#fbbf24}.tk-k{color:#c084fc}.tk-t{color:#38bdf8}.tk-a{color:#f9a8d4}
-body.doc-mode main.max-w-5xl{max-width:none}body.doc-mode #chat-log{max-height:80dvh}body.doc-mode iframe{height:70dvh}
+body.doc-mode main.max-w-5xl{max-width:none}body.doc-mode iframe{height:70dvh}
 </style>
 <link rel="manifest" href="./manifest.json" />
 <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
@@ -77,8 +77,8 @@ body.doc-mode main.max-w-5xl{max-width:none}body.doc-mode #chat-log{max-height:8
 
     <section class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl p-4 flex flex-col gap-3 shadow-lg">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/80 pb-2.5">
-        <h2 class="text-xs font-mono font-semibold uppercase tracking-wider">Chat</h2>
-        <div class="flex gap-2"><button id="new-doc" title="Start an empty single document you can edit and have the AI revise" class="px-3 py-1.5 rounded-xl bg-[#0f172a] border border-amber-500/40 text-[11px] font-mono text-amber-300 hover:border-amber-400">📄 New document</button><button id="clear" class="px-3 py-1.5 rounded-xl bg-[#0f172a] border border-slate-700 text-[11px] font-mono text-slate-400 hover:text-slate-200">Clear</button></div>
+        <h2 class="flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider"><button id="chat-pause" type="button" disabled title="Pause: stop the running request" aria-label="Pause" class="w-6 h-6 rounded-md border border-slate-700 text-[11px] leading-none text-slate-400 disabled:opacity-40">⏸</button>Chat</h2>
+        <div class="flex gap-2"><button id="new-doc" title="Switch to file editor mode: one document the AI revises instead of a string of replies" class="px-3 py-1.5 rounded-xl bg-[#0f172a] border border-amber-500/40 text-[11px] font-mono text-amber-300 hover:border-amber-400">📄 File editor mode</button><button id="clear" class="px-3 py-1.5 rounded-xl bg-[#0f172a] border border-slate-700 text-[11px] font-mono text-slate-400 hover:text-slate-200">Clear</button></div>
       </div>
       <div id="chat-log" class="min-h-[250px] max-h-[52dvh] overflow-y-auto space-y-3 p-2.5 rounded-xl bg-[#0f172a]/80 border border-slate-800 flex flex-col"></div>
       <div id="composer" class="bg-[#0f172a] border border-slate-700 rounded-2xl focus-within:border-sky-500">
@@ -110,6 +110,13 @@ body.doc-mode main.max-w-5xl{max-width:none}body.doc-mode #chat-log{max-height:8
         <button data-q="Summarise our conversation so far in five bullet points." class="quick px-3 py-1.5 rounded-xl bg-violet-500/15 border border-violet-500/35 text-violet-200 text-xs">Summarise chat</button>
         <button data-q="Improve the document: tighten the wording and fix errors. Return the complete revised text only." class="quick px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-200 text-xs">Improve document</button>
       </div>
+    </section>
+
+    <section id="doc-section" class="hidden bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl p-4 flex flex-col gap-3 shadow-lg">
+      <div class="flex items-center justify-between gap-2 border-b border-slate-700/80 pb-2.5">
+        <h2 class="text-xs font-mono font-semibold uppercase tracking-wider">File editor</h2>
+      </div>
+      <div id="doc-body" class="flex flex-col"></div>
     </section>
 
     <section class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl overflow-hidden shadow-lg">
