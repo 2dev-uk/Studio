@@ -29,6 +29,9 @@ body{min-height:100dvh;padding:env(safe-area-inset-top,0) env(safe-area-inset-ri
 .act{padding:.15rem .5rem;border-radius:.5rem;background:#0f172a;border:1px solid #334155;font:500 10px 'JetBrains Mono',monospace;color:#94a3b8}
 .act:hover{color:#e2e8f0;border-color:#475569}.act.on{color:#fbbf24;border-color:#f59e0b66;background:#f59e0b1f}
 .tb{width:1.9rem;height:1.9rem;border-radius:.5rem;font:600 12px 'JetBrains Mono',monospace;color:#cbd5e1}.tb:hover{background:#334155}
+@keyframes spin{to{transform:rotate(360deg)}}.spin{width:14px;height:14px;border:2px solid #334155;border-top-color:#38bdf8;border-radius:50%;animation:spin .8s linear infinite;display:inline-block}
+.code-view{background:#090d16;border:1px solid #1e293b;border-radius:.65rem;padding:.65rem .8rem;overflow:auto;max-height:28rem;font:12px/1.5 'JetBrains Mono',monospace;color:#cbd5e1;white-space:pre}
+.tk-c{color:#64748b;font-style:italic}.tk-s{color:#6ee7b7}.tk-n{color:#fbbf24}.tk-k{color:#c084fc}.tk-t{color:#38bdf8}.tk-a{color:#f9a8d4}
 </style>
 <link rel="manifest" href="./manifest.json" />
 <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
@@ -58,7 +61,7 @@ body{min-height:100dvh;padding:env(safe-area-inset-top,0) env(safe-area-inset-ri
     <span class="shrink-0">Words <b id="word-count" class="text-slate-200">0</b></span>
     <div class="gauge flex-1 min-w-[4rem]"><div id="g-pin" class="bg-amber-400"></div><div id="g-turn" class="bg-sky-400"></div></div>
     <b id="tok-total" class="text-slate-200 shrink-0">0 / 32,768</b>
-    <span class="hidden sm:inline shrink-0">📌 <b id="n-pin" class="text-amber-300">0</b></span><span class="hidden sm:inline shrink-0">Turns <b id="n-turn" class="text-sky-300">0</b></span><span id="n-free" class="hidden md:inline shrink-0"></span>
+    <span class="hidden sm:inline shrink-0">📄 <b id="n-pin" class="text-amber-300">0</b></span><span class="hidden sm:inline shrink-0">Turns <b id="n-turn" class="text-sky-300">0</b></span><span id="n-free" class="hidden md:inline shrink-0"></span>
     <select id="win" class="fld !w-auto !py-0.5 shrink-0"><option value="32768">32k</option><option value="131072">128k</option><option value="1048576">1M</option></select>
   </div>
 </div>
@@ -74,7 +77,7 @@ body{min-height:100dvh;padding:env(safe-area-inset-top,0) env(safe-area-inset-ri
     <section class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl p-4 flex flex-col gap-3 shadow-lg">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/80 pb-2.5">
         <h2 class="text-xs font-mono font-semibold uppercase tracking-wider">Chat</h2>
-        <div class="flex gap-2"><button id="new-doc" title="Start an empty pinned box you can edit and have the AI revise" class="px-3 py-1.5 rounded-xl bg-[#0f172a] border border-amber-500/40 text-[11px] font-mono text-amber-300 hover:border-amber-400">📌 New box</button><button id="clear" class="px-3 py-1.5 rounded-xl bg-[#0f172a] border border-slate-700 text-[11px] font-mono text-slate-400 hover:text-slate-200">Clear</button></div>
+        <div class="flex gap-2"><button id="new-doc" title="Start an empty single document you can edit and have the AI revise" class="px-3 py-1.5 rounded-xl bg-[#0f172a] border border-amber-500/40 text-[11px] font-mono text-amber-300 hover:border-amber-400">📄 New document</button><button id="clear" class="px-3 py-1.5 rounded-xl bg-[#0f172a] border border-slate-700 text-[11px] font-mono text-slate-400 hover:text-slate-200">Clear</button></div>
       </div>
       <div id="chat-log" class="min-h-[250px] max-h-[52dvh] overflow-y-auto space-y-3 p-2.5 rounded-xl bg-[#0f172a]/80 border border-slate-800 flex flex-col"></div>
       <div id="composer" class="bg-[#0f172a] border border-slate-700 rounded-2xl focus-within:border-sky-500">
@@ -104,7 +107,7 @@ body{min-height:100dvh;padding:env(safe-area-inset-top,0) env(safe-area-inset-ri
         <button data-q="Say Hi" class="quick px-3 py-1.5 rounded-xl bg-sky-500/15 border border-sky-500/35 text-sky-200 text-xs">Say Hi</button>
         <button data-q="Test Markdown" class="quick px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-200 text-xs">Test Markdown</button>
         <button data-q="Summarise our conversation so far in five bullet points." class="quick px-3 py-1.5 rounded-xl bg-violet-500/15 border border-violet-500/35 text-violet-200 text-xs">Summarise chat</button>
-        <button data-q="Improve the pinned document: tighten the wording and fix errors. Return the complete revised text only." class="quick px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-200 text-xs">Improve pinned box</button>
+        <button data-q="Improve the document: tighten the wording and fix errors. Return the complete revised text only." class="quick px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-200 text-xs">Improve document</button>
       </div>
     </section>
 
