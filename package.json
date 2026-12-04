@@ -1,0 +1,6 @@
+{
+  "name": "2dev-studio",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test tests/" }
+}

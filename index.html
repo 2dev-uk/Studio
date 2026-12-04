@@ -116,10 +116,14 @@
   <p class="muted">Keys stay in this browser only. API key and tokens use sessionStorage; client IDs use localStorage.</p>
   <label>Provider
     <select id="provSel"><option value="gemini">Gemini</option><option value="openai">OpenAI-compatible</option></select></label>
-  <label>Model <input id="modelIn" placeholder="gemini-2.0-flash / gpt-4o-mini / llama3"></label>
+  <div class="row"><a id="keyLink" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Get an API key ↗</a>
+    <button id="loadModelsBtn" type="button">Load available models</button></div>
+  <label>Model <input id="modelIn" list="modelList" placeholder="gemini-flash-latest / gpt-4o-mini / llama3"></label>
+  <datalist id="modelList"></datalist>
   <label>Base URL (OpenAI-compatible) <input id="baseIn" placeholder="https://api.openai.com/v1 or http://localhost:11434/v1"></label>
   <label>API key <input id="keyIn" type="password" autocomplete="off"></label>
-  <div class="row"><button id="orBtn" type="button">Get key via OpenRouter (OAuth)</button></div>
+  <div class="row"><button id="gSignBtn" type="button">Sign in with Google (Gemini OAuth)</button><button id="orBtn" type="button">Sign in with OpenRouter (OAuth)</button></div>
+  <p class="muted">OpenAI and Ollama have no OAuth for web apps; use the key link above.</p>
   <p class="muted">CSP only allows the listed API hosts plus localhost; edit connect-src in index.html for other custom endpoints.</p>
   <label>Google OAuth Client ID <input id="gidIn" autocomplete="off"></label>
   <label>Microsoft (Entra) Client ID <input id="midIn" autocomplete="off"></label>

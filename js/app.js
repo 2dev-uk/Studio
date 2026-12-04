@@ -7,7 +7,7 @@ import {
   googleToken, msToken
 } from './storage-driver.js';
 import { LocalTaskDriver, GoogleTasksDriver, MicrosoftToDoDriver } from './task-driver.js';
-import { ModelAdapter, cleanKey, startOpenRouterAuth, finishOpenRouterAuth } from './model-adapter.js';
+import { ModelAdapter, cleanKey, listModels, keyLinkFor, startOpenRouterAuth, finishOpenRouterAuth } from './model-adapter.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -265,7 +265,7 @@ async function send() {
   if (dropped) status(`Context full: evicted ${dropped} oldest turn(s) (FIFO). Pinned anchors are never evicted.`, true);
   updateGauge();
   status('Thinking…');
-  const adapter = new ModelAdapter({ provider: settings.provider, apiKey: settings.apiKey, model: settings.model, baseUrl: settings.baseUrl });
+  const adapter = new ModelAdapter({ provider: settings.provider, apiKey: settings.apiKey, model: settings.model, baseUrl: settings.baseUrl, oauthToken: sessionStorage.getItem('2dev:gtoken') || '' });
   const reply = await adapter.send([{ role: 'system', content: systemPrompt() }, ...state.turns]);
   state.turns.push({ role: 'assistant', content: reply }); addMsg('assistant', reply);
   state.pending = reply; renderGate(); updateGauge(); status('Done');
@@ -373,8 +373,23 @@ function bind() {
   $('settingsBtn').onclick = () => {
     $('provSel').value = settings.provider; $('modelIn').value = settings.model; $('baseIn').value = settings.baseUrl;
     $('keyIn').value = settings.apiKey; $('gidIn').value = settings.gid; $('midIn').value = settings.mid;
-    $('settingsModal').showModal();
+    refreshLink(); $('settingsModal').showModal();
   };
+  const refreshLink = () => {
+    const l = keyLinkFor($('provSel').value, $('baseIn').value);
+    $('keyLink').textContent = l.label; $('keyLink').href = l.url;
+  };
+  $('provSel').onchange = $('baseIn').oninput = refreshLink;
+  $('loadModelsBtn').onclick = () => guard(async () => {
+    const ids = await listModels({ provider: $('provSel').value, apiKey: $('keyIn').value, baseUrl: $('baseIn').value.trim() });
+    $('modelList').replaceChildren(...ids.map(id => el('option', { value: id })));
+    status(`Loaded ${ids.length} models; pick one in the Model field`);
+  });
+  $('gSignBtn').onclick = () => guard(async () => {
+    const tok = await googleToken($('gidIn').value.trim() || settings.gid, 'https://www.googleapis.com/auth/generative-language.retriever');
+    sessionStorage.setItem('2dev:gtoken', tok); $('provSel').value = 'gemini'; refreshLink();
+    status('Signed in with Google; token held in sessionStorage (expires in about 1 hour)');
+  });
   $('orBtn').onclick = () => guard(startOpenRouterAuth);
   $('settingsClose').onclick = () => { try { cleanKey($('keyIn').value); } catch (e) { return status(e.message, true); }
 

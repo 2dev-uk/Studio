@@ -30,18 +30,52 @@ export async function finishOpenRouterAuth() {
   return cleanKey((await r.json()).key);
 }
 
+// Alias that Google keeps pointing at the current Flash model, so retired versions don't break the app.
+export const DEFAULT_GEMINI_MODEL = 'gemini-flash-latest';
+
+export const KEY_LINKS = {
+  gemini: { label: 'Get a Gemini API key (Google AI Studio) ↗', url: 'https://aistudio.google.com/apikey' },
+  openai: { label: 'Get an OpenAI API key ↗', url: 'https://platform.openai.com/api-keys' },
+  openrouter: { label: 'Or sign in with OpenRouter (button below)', url: 'https://openrouter.ai/keys' },
+  ollama: { label: 'Ollama needs no key (local) ↗', url: 'https://ollama.com/download' }
+};
+
+export function keyLinkFor(provider, baseUrl = '') {
+  if (provider === 'gemini') return KEY_LINKS.gemini;
+  if (baseUrl.includes('openrouter.ai')) return KEY_LINKS.openrouter;
+  if (/localhost|127\.0\.0\.1/.test(baseUrl)) return KEY_LINKS.ollama;
+  return KEY_LINKS.openai;
+}
+
+export async function listModels({ provider, apiKey, baseUrl }) {
+  const key = cleanKey(apiKey);
+  if (provider === 'gemini') {
+    if (!key) throw new Error('Enter a Gemini API key first');
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key } });
+    if (!r.ok) throw new Error(`Gemini ${r.status}`);
+    return ((await r.json()).models || [])
+      .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+      .map(m => m.name.replace(/^models\//, ''));
+  }
+  const headers = key ? { Authorization: `Bearer ${key}` } : {};
+  const r = await fetch(`${(baseUrl || 'https://api.openai.com/v1').replace(/\/$/, '')}/models`, { headers });
+  if (!r.ok) throw new Error(`Model list ${r.status}`);
+  return ((await r.json()).data || []).map(m => m.id);
+}
+
 export class ModelAdapter {
   constructor(cfg) { this.cfg = cfg; }
 
   async send(messages) {
     const { provider, model, baseUrl } = this.cfg;
     const apiKey = cleanKey(this.cfg.apiKey);
-    if (provider === 'gemini') return this.#gemini(messages, apiKey, model || 'gemini-2.0-flash');
+    if (provider === 'gemini') return this.#gemini(messages, apiKey, model || DEFAULT_GEMINI_MODEL);
     return this.#openai(messages, apiKey, model, baseUrl || 'https://api.openai.com/v1');
   }
 
   async #gemini(messages, key, model) {
-    if (!key) throw new Error('Gemini API key required');
+    const bearer = this.cfg.oauthToken;
+    if (!key && !bearer) throw new Error('Gemini API key or Google sign-in required');
     const system = messages.filter(m => m.role === 'system').map(m => m.content).join('\n\n');
     const body = {
       contents: messages.filter(m => m.role !== 'system')
@@ -49,9 +83,12 @@ export class ModelAdapter {
     };
     if (system) body.systemInstruction = { parts: [{ text: system }] };
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body)
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...(key ? { 'x-goog-api-key': key } : { Authorization: `Bearer ${cleanKey(bearer)}` }) }, body: JSON.stringify(body)
     });
-    if (!r.ok) throw new Error(`Gemini ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    if (!r.ok) {
+      const hint = r.status === 404 ? ' Model unavailable: click "Load available models" in Settings or use gemini-flash-latest.' : '';
+      throw new Error(`Gemini ${r.status}: ${(await r.text()).slice(0, 200)}${hint}`);
+    }
     const j = await r.json();
     return (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
   }
