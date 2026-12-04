@@ -9,13 +9,15 @@ Status legend: ✅ works (implemented and covered by a test or a browser check) 
 | Feature | Status | Notes |
 |---|---|---|
 | Rich-text composer (bold, italic, code, lists), Ctrl/⌘+Enter to send | ✅ | Converts to Markdown before sending |
-| Paste images, attach text/image files as context (📎) | ✅ | Attached files travel with the message |
-| Markdown rendering of replies (sanitised) | ✅ | |
+| Paste images, attach files to one message (📎) | ✅ | Text, code, images, Word `.docx` (converted to text on the device). 📎 is for one message; **Context files** are sent with every message |
+| PDF attachments | 🧪 | Sent to the model as-is; needs a model that reads PDFs (Gemini, Claude, OpenAI) |
+| Markdown rendering of replies (sanitised, `js/markdown.js`) | ✅ | Headings, quotes, code, nested lists, tables, links (http/https/mailto only). Remote images are not loaded |
+| Conversation kept across reloads (`js/chat-store.js`) | ✅ | Stored in IndexedDB on this device, with its context files. **Clear** asks first |
 | Pin a reply as a single "live box" that receives every revision; ◀ Back / ▶ step through versions, `{ }` JSON shows them all, ✎ edit, ↩ restore | ✅ | Older versions are never lost. "📌 New box" starts an empty one |
 | Reset conversation to any point | ✅ | Reset also restores the file context of that point |
-| AI suggestion chips under the composer | ✅ | One click sends the suggestion |
+| Quick prompt chips under the composer | ✅ | One click sends the prompt |
 | Copy / export message as Markdown | ✅ | |
-| Stop a running request | ✅ | |
+| Stop a running request | ✅ | The send button turns into ■ Stop |
 | Telemetry panel (HTTP status, latency, payload size, tokens, raw JSON) | ✅ | |
 | Voice dictation (🎤) | 🧪 | Browser Web Speech API only (Chrome/Edge/Safari) |
 | Streaming replies | 🚧 | Replies arrive whole |
@@ -29,6 +31,7 @@ Open **Connections** (top right). Each integration is a *driver* with credential
 - **Save & verify** calls the provider and shows who the key belongs to and, where the provider reports them, the key's own scopes. A permission the key lacks is marked "✗ key lacks scope" and locked.
 - Anything not connected / switched off / not granted is **greyed out** (actions, model loading, chat) with a tooltip saying why. The gate is enforced in the manager, so a disabled feature cannot reach the network even if called from code.
 - **Custom APIs**: add as many header-authenticated REST APIs as you like (base URL, key, header name/prefix); GET is on, POST is opt-in.
+- **Sign in with Google** (Google Workspace card): enter your OAuth Client ID and press it to fetch a token. 🧪
 - "Forget key" removes the key; "Remember on this device" unticked keeps it in the tab only.
 
 | Connector | Capabilities | Status |
@@ -83,5 +86,7 @@ Chips under **Connected actions** run a permitted read capability and attach the
 
 ## 7. Development
 
-- `npm test` runs the Node tests (38 passing): storage/lineage/model/chat plus `tests/connectors.test.js` (permission gating, scope handling, custom APIs, vault persistence, SigV4 vector) and `tests/securevault.test.js` (encryption, lock/unlock, migration).
-- Tailwind and fonts load from CDNs; the app needs internet for those and for provider calls.
+- `npm test` runs the Node tests (46 passing): storage/lineage/model/chat, Markdown rendering, `.docx` extraction, plus `tests/connectors.test.js` (permission gating, scope handling, custom APIs, vault persistence, SigV4 vector) and `tests/securevault.test.js` (encryption, lock/unlock, migration).
+- Tailwind and fonts load from CDNs. `sw.js` caches the app files and those CDN files after the first online visit, so the page opens and stays styled offline; provider calls still need internet.
+- Offline: an amber bar lists Google Drive files saved with the "Drive: save recent files for offline use" action; click one to add it to the context files. 🧪 (bar ✅, Drive sync needs a live token)
+- Default models come from the first entry per provider in `SUGGESTED` (`js/models.js`); update that list when providers rename models.

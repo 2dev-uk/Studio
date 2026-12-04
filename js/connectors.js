@@ -2,7 +2,7 @@
 // the ConnectorManager is the only way features reach a driver and enforces connected + enabled + granted.
 import { cleanKey, DEFAULT_GEMINI_MODEL } from './model-adapter.js';
 import { signV4 } from './sigv4.js';
-import { isChatModel } from './models.js';
+import { isChatModel, SUGGESTED } from './models.js';
 
 export class ConnectorError extends Error {
   constructor(code, message, extra = {}) { super(message); this.code = code; Object.assign(this, extra); }
@@ -80,7 +80,7 @@ class OpenAIDriver extends Driver {
   get base() { return (this.c.baseUrl || 'https://api.openai.com/v1').replace(/\/$/, ''); }
   get h() { const k = cleanKey(this.c.apiKey); return k ? { Authorization: `Bearer ${k}` } : {}; }
   #body(a, messages) {
-    const b = { model: a.model || 'gpt-4o-mini', messages };
+    const b = { model: a.model || SUGGESTED.openai[0], messages };
     if (a.temperature != null) b.temperature = a.temperature;
     if (a.maxTokens) b[/api\.openai\.com/.test(this.base) ? 'max_completion_tokens' : 'max_tokens'] = a.maxTokens;
     return b;
@@ -93,7 +93,9 @@ class OpenAIDriver extends Driver {
     for (const m of a.contents) {
       const imgs = m.parts.filter(p => p.inlineData);
       messages.push({ role: m.role === 'model' ? 'assistant' : 'user', content: imgs.length
-        ? m.parts.map(p => p.inlineData ? { type: 'image_url', image_url: { url: `data:${p.inlineData.mimeType};base64,${p.inlineData.data}` } } : { type: 'text', text: p.text })
+        ? m.parts.map(p => !p.inlineData ? { type: 'text', text: p.text } : p.inlineData.mimeType === 'application/pdf'
+          ? { type: 'file', file: { filename: 'document.pdf', file_data: `data:application/pdf;base64,${p.inlineData.data}` } }
+          : { type: 'image_url', image_url: { url: `data:${p.inlineData.mimeType};base64,${p.inlineData.data}` } })
         : textOf(m.parts) });
     }
     const r = await http(this.ctx, `${this.base}/chat/completions`, { method: 'POST', headers: this.h, body: this.#body(a, messages), signal: a.signal });
@@ -112,8 +114,8 @@ class AnthropicDriver extends Driver {
   async run(cap, a = {}) {
     if (cap === 'models') return ((await http(this.ctx, 'https://api.anthropic.com/v1/models?limit=100', { headers: this.h })).data.data || []).map(m => m.id);
     const messages = a.contents.map(m => ({ role: m.role === 'model' ? 'assistant' : 'user', content: m.parts.map(p => p.inlineData
-      ? { type: 'image', source: { type: 'base64', media_type: p.inlineData.mimeType, data: p.inlineData.data } } : { type: 'text', text: p.text }) }));
-    const r = await http(this.ctx, 'https://api.anthropic.com/v1/messages', { method: 'POST', headers: this.h, body: { model: a.model || 'claude-sonnet-4-5', max_tokens: a.maxTokens || 4096, system: a.system, messages, ...(a.temperature != null ? { temperature: a.temperature } : {}) }, signal: a.signal });
+      ? { type: p.inlineData.mimeType === 'application/pdf' ? 'document' : 'image', source: { type: 'base64', media_type: p.inlineData.mimeType, data: p.inlineData.data } } : { type: 'text', text: p.text }) }));
+    const r = await http(this.ctx, 'https://api.anthropic.com/v1/messages', { method: 'POST', headers: this.h, body: { model: a.model || SUGGESTED.anthropic[0], max_tokens: a.maxTokens || 4096, system: a.system, messages, ...(a.temperature != null ? { temperature: a.temperature } : {}) }, signal: a.signal });
     const u = r.data.usage || {};
     return { text: (r.data.content || []).map(p => p.text || '').join('') || '(Model returned an empty response)', usage: usageOf(u.input_tokens, u.output_tokens), ...pick(r) };
   }

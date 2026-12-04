@@ -19,7 +19,9 @@ function idb() {
   return new Promise((res, rej) => {
     const r = indexedDB.open(DB, 1);
     r.onupgradeneeded = () => { r.result.createObjectStore('keys'); r.result.createObjectStore('kv'); };
-    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    // Some browsers never settle open() (private mode, blocked storage): fail instead of hanging start-up.
+    const t = setTimeout(() => rej(new Error('IndexedDB timed out')), 3000);
+    r.onsuccess = () => { clearTimeout(t); res(r.result); }; r.onerror = () => { clearTimeout(t); rej(r.error); };
   });
 }
 const idbStore = (store) => ({
@@ -84,7 +86,8 @@ export class SecureVault {
       this.#save(); await this.flush();
       for (const s2 of [this.durable, this.session]) try { s2?.removeItem(LEGACY_KEY); } catch { /* ignore */ }
     }
-    try { await navigator.storage?.persist?.(); } catch { /* optional */ }
+    // Not awaited: some browsers hold this promise open behind a permission prompt.
+    try { navigator.storage?.persist?.()?.catch?.(() => {}); } catch { /* optional */ }
     return this;
   }
 
