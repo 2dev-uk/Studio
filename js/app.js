@@ -7,7 +7,9 @@ import {
   googleToken, msToken
 } from './storage-driver.js';
 import { LocalTaskDriver, GoogleTasksDriver, MicrosoftToDoDriver } from './task-driver.js';
-import { ModelAdapter, cleanKey, listModels, keyLinkFor, startOpenRouterAuth, finishOpenRouterAuth } from './model-adapter.js';
+import { Conversation, ROLES, toMarkdown, textToPdf } from './chat.js';
+import { SimulatedConnector, TelegramConnector, HttpPollConnector } from './chat-connectors.js';
+import { ModelAdapter, transcribeGemini, cleanKey, listModels, keyLinkFor, startOpenRouterAuth, finishOpenRouterAuth } from './model-adapter.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -119,7 +121,8 @@ function anchorTokens() {
   }
   return total;
 }
-const turnTokens = () => state.turns.reduce((n, t) => n + estimateTokens(t.content), 0);
+const conv = new Conversation();
+const turnTokens = () => conv.tokens(estimateTokens);
 
 function updateGauge() {
   const limit = +$('limitSel').value, a = anchorTokens(), t = turnTokens(), used = a + t;
@@ -250,25 +253,135 @@ function systemPrompt() {
   return 'You are a writing assistant. Pinned canonical anchors follow.\n\n' + anchors.join('\n\n');
 }
 
-function addMsg(role, text) {
-  $('chat').append(el('div', { className: `msg ${role}`, textContent: text }));
-  $('chat').scrollTop = $('chat').scrollHeight;
+const modelCfg = () => ({ provider: settings.provider, apiKey: settings.apiKey, model: settings.model, baseUrl: settings.baseUrl, oauthToken: sessionStorage.getItem('2dev:gtoken') || '' });
+let connector = null, editingId = null;
+
+function renderChat() {
+  const box = $('chat'); box.replaceChildren();
+  for (const m of conv.messages) {
+    const head = el('div', { className: 'mhead' }, el('strong', { textContent: ROLES[m.role] + (m.draft ? ' (draft)' : '') }));
+    if (m.revisions.length > 1) {
+      const prev = el('button', { textContent: '‹', title: 'Older version', disabled: m.rev === 0 });
+      const next = el('button', { textContent: '›', title: 'Newer version', disabled: m.rev === m.revisions.length - 1 });
+      prev.onclick = () => { conv.selectRevision(m.id, m.rev - 1); renderChat(); };
+      next.onclick = () => { conv.selectRevision(m.id, m.rev + 1); renderChat(); };
+      head.append(prev, el('span', { className: 'muted', textContent: `v${m.rev + 1}/${m.revisions.length}` }), next);
+    }
+    const edit = el('button', { textContent: 'Edit', title: 'Revise this message' });
+    edit.onclick = () => { editingId = m.id; renderChat(); };
+    head.append(edit);
+    if (m.role === 'ai' && m.draft && connector && m.thread) {
+      const sendBtn = el('button', { className: 'primary', textContent: 'Send to customer' });
+      sendBtn.onclick = () => guard(async () => { await connector.send(m.thread, conv.text(m)); m.draft = false; renderChat(); status('Reply sent'); });
+      head.append(sendBtn);
+    }
+    const div = el('div', { className: `msg ${m.role}` }, head);
+    if (editingId === m.id) {
+      const ta = el('textarea', { value: conv.text(m), rows: 3 });
+      const save = el('button', { className: 'primary', textContent: 'Save revision' });
+      const cancel = el('button', { textContent: 'Cancel' });
+      cancel.onclick = () => { editingId = null; renderChat(); };
+      save.onclick = () => guard(async () => {
+        const t = ta.value.trim(); if (!t) return;
+        conv.revise(m.id, t); editingId = null; renderChat(); updateGauge();
+        if (m.role === 'user' || m.role === 'customer') await generate(m.thread);
+      });
+      div.append(ta, el('div', { className: 'row' }, save, cancel));
+    } else div.append(el('div', { textContent: conv.text(m) }));
+    box.append(div);
+  }
+  box.scrollTop = box.scrollHeight;
+}
+
+async function generate(thread) {
+  const limit = +$('limitSel').value;
+  let dropped = 0;
+  while (anchorTokens() + turnTokens() > limit && conv.messages.length > 1) { conv.messages.shift(); dropped++; }
+  if (dropped) status(`Context full: evicted ${dropped} oldest turn(s) (FIFO). Pinned anchors are never evicted.`, true);
+  updateGauge(); status('Thinking…');
+  const reply = await new ModelAdapter(modelCfg()).send([{ role: 'system', content: systemPrompt() }, ...conv.toModelMessages()]);
+  conv.add('ai', reply, thread ? { thread, draft: true } : {});
+  state.pending = reply; renderChat(); renderGate(); updateGauge(); status('Done');
 }
 
 async function send() {
   const text = $('chatInput').value.trim(); if (!text) return;
   $('chatInput').value = '';
-  state.turns.push({ role: 'user', content: text }); addMsg('user', text);
-  const limit = +$('limitSel').value;
-  let dropped = 0;
-  while (anchorTokens() + turnTokens() > limit && state.turns.length > 1) { state.turns.shift(); dropped++; }
-  if (dropped) status(`Context full: evicted ${dropped} oldest turn(s) (FIFO). Pinned anchors are never evicted.`, true);
-  updateGauge();
-  status('Thinking…');
-  const adapter = new ModelAdapter({ provider: settings.provider, apiKey: settings.apiKey, model: settings.model, baseUrl: settings.baseUrl, oauthToken: sessionStorage.getItem('2dev:gtoken') || '' });
-  const reply = await adapter.send([{ role: 'system', content: systemPrompt() }, ...state.turns]);
-  state.turns.push({ role: 'assistant', content: reply }); addMsg('assistant', reply);
-  state.pending = reply; renderGate(); updateGauge(); status('Done');
+  if ($('sendAs').value === 'human') {
+    if (!connector) return status('Connect a chat system first', true);
+    const last = [...conv.messages].reverse().find(m => m.thread);
+    if (!last) return status('No customer thread yet', true);
+    await connector.send(last.thread, text);
+    conv.add('human', text, { thread: last.thread }); renderChat(); updateGauge(); return;
+  }
+  conv.add('user', text); renderChat();
+  await generate();
+}
+
+function onInbound({ threadId, from, text }) {
+  conv.add('customer', text, { thread: threadId, from }); renderChat();
+  guard(() => generate(threadId));
+}
+
+function connect() {
+  connector?.stop();
+  const type = $('connType').value, cfg = $('connCfg').value.trim();
+  if (type === 'none') { connector = null; renderChat(); return status('Disconnected'); }
+  if (type === 'sim') connector = new SimulatedConnector();
+  else if (type === 'telegram') connector = new TelegramConnector(cleanKey(cfg));
+  else { const [pollUrl, sendUrl] = cfg.split('|').map(x => x.trim()); connector = new HttpPollConnector({ pollUrl, sendUrl }); }
+  connector.start(onInbound);
+  $('simCustBtn').hidden = type !== 'sim';
+  status(`Connected: ${type}`); renderChat();
+}
+
+function download(name, data, type) {
+  const a = el('a', { href: URL.createObjectURL(new Blob([data], { type })), download: name });
+  document.body.append(a); a.click(); a.remove();
+}
+function exportAs(kind, what) {
+  const text = what === 'chat' ? toMarkdown(conv, 'Conversation') : $('editor').value;
+  const base = what === 'chat' ? 'conversation' : (state.cur?.envelope.title || 'note').replace(/\W+/g, '-');
+  if (kind === 'md') download(`${base}.md`, text, 'text/markdown');
+  else download(`${base}.pdf`, textToPdf(text, { title: base }), 'application/pdf');
+}
+
+/* chat microphone: default = browser speech; a chosen device = record it and transcribe with Gemini */
+let chatRec, chatSR;
+async function loadMics() {
+  try {
+    (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach(t => t.stop());
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+    $('micSel').replaceChildren(el('option', { value: '', textContent: 'Default (browser speech)' }),
+      ...devs.map(d => el('option', { value: d.deviceId, textContent: d.label || 'Microphone' })));
+  } catch (e) { status('Microphone access denied or unavailable', true); }
+}
+async function toggleChatMic() {
+  const btn = $('chatMic');
+  if (chatRec || chatSR) { (chatRec || chatSR).stop(); return; }
+  const dev = $('micSel').value;
+  if (!dev) {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return status('Speech recognition unsupported; pick a microphone to use Gemini transcription', true);
+    chatSR = new SR(); chatSR.interimResults = false; chatSR.continuous = true;
+    chatSR.onresult = e => { for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) $('chatInput').value += ($('chatInput').value ? ' ' : '') + e.results[i][0].transcript.trim(); };
+    chatSR.onend = () => { chatSR = null; btn.setAttribute('aria-pressed', 'false'); };
+    chatSR.onerror = e => status('Speech error: ' + e.error, true);
+    chatSR.start(); btn.setAttribute('aria-pressed', 'true'); return;
+  }
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: dev } } });
+  const chunks = []; chatRec = new MediaRecorder(stream);
+  chatRec.ondataavailable = e => chunks.push(e.data);
+  chatRec.onstop = () => guard(async () => {
+    stream.getTracks().forEach(t => t.stop()); chatRec = null; btn.setAttribute('aria-pressed', 'false');
+    const blob = new Blob(chunks, { type: chunks[0]?.type || 'audio/webm' });
+    const bytes = new Uint8Array(await blob.arrayBuffer()); let bin = '';
+    for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    status('Transcribing…');
+    const t = await transcribeGemini(modelCfg(), btoa(bin), blob.type.split(';')[0]);
+    $('chatInput').value += ($('chatInput').value ? ' ' : '') + t; status('Transcribed');
+  });
+  chatRec.start(); btn.setAttribute('aria-pressed', 'true');
 }
 
 function renderGate() {
@@ -337,14 +450,14 @@ function bind() {
     if (!state.cur) return;
     state.pins[state.cur.fileId] = e.target.checked; savePins(); updateGauge();
   };
-  $('pruneBtn').onclick = () => { state.turns = []; $('chat').replaceChildren(); updateGauge(); status('Rolling turns pruned'); };
+  $('pruneBtn').onclick = () => { conv.clear(); renderChat(); updateGauge(); status('Rolling turns pruned'); };
   $('reanchorBtn').onclick = () => guard(async () => {
     if (!state.cur) return;
     const rootId = state.cur.envelope.lineage.canonicalRootId;
     const rootEntry = state.notes.find(n => (state.envCache[n.fileId]?.id) === rootId);
     if (!rootEntry) return status('0x root not found in this storage driver', true);
     for (const f of Object.keys(state.envCache)) state.pins[f] = f === rootEntry.fileId;
-    savePins(); state.turns = []; $('chat').replaceChildren();
+    savePins(); conv.clear(); renderChat();
     await openNote(rootEntry.fileId);
     status('Re-anchored to 0x root; turns cleared');
   });
@@ -359,6 +472,13 @@ function bind() {
     const r = await d.remoteEdit(state.cur.fileId);
     status(`Remote edited elsewhere → ETag now ${r.etag}. Your next overwrite will conflict.`);
   });
+  $('chatMic').onclick = () => guard(toggleChatMic);
+  $('micSel').onfocus = () => guard(loadMics);
+  $('connType').onchange = () => { $('connCfg').hidden = !['telegram', 'http'].includes($('connType').value); };
+  $('connBtn').onclick = () => guard(async () => connect());
+  $('simCustBtn').onclick = () => connector?.inject?.(prompt('Customer message', 'Hi, where is my order?') || '');
+  $('expChatMd').onclick = () => exportAs('md', 'chat'); $('expChatPdf').onclick = () => exportAs('pdf', 'chat');
+  $('expNoteMd').onclick = () => exportAs('md', 'note'); $('expNotePdf').onclick = () => exportAs('pdf', 'note');
   $('sendBtn').onclick = () => guard(send);
   $('chatInput').onkeydown = e => { if (e.key === 'Enter') guard(send); };
   $('micBtn').onclick = toggleMic;

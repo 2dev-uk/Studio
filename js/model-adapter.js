@@ -63,6 +63,18 @@ export async function listModels({ provider, apiKey, baseUrl }) {
   return ((await r.json()).data || []).map(m => m.id);
 }
 
+// Gemini audio transcription for a specific microphone (Web Speech API cannot choose a device).
+export async function transcribeGemini({ apiKey, oauthToken, model }, base64, mime) {
+  const key = cleanKey(apiKey);
+  const headers = { 'Content-Type': 'application/json', ...(key ? { 'x-goog-api-key': key } : { Authorization: `Bearer ${cleanKey(oauthToken)}` }) };
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model || DEFAULT_GEMINI_MODEL)}:generateContent`, {
+    method: 'POST', headers,
+    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Transcribe this audio verbatim. Output only the transcript.' }, { inline_data: { mime_type: mime, data: base64 } }] }] })
+  });
+  if (!r.ok) throw new Error(`Transcription ${r.status}`);
+  return ((await r.json()).candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
+}
+
 export class ModelAdapter {
   constructor(cfg) { this.cfg = cfg; }
 

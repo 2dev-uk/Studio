@@ -73,9 +73,27 @@
     <h2>Assistant</h2>
     <div id="chat" aria-live="polite"></div>
     <div class="row">
-      <input id="chatInput" placeholder="Ask the model…">
+      <select id="sendAs" aria-label="Send as"><option value="user">Me → AI</option><option value="human">Human agent → customer</option></select>
+    </div>
+    <div class="row chatbox">
+      <div class="inputwrap">
+        <input id="chatInput" placeholder="Ask the model…">
+        <button id="chatMic" type="button" aria-pressed="false" title="Dictate" aria-label="Dictate">🎤</button>
+      </div>
       <button id="sendBtn" class="primary">Send</button>
     </div>
+    <select id="micSel" aria-label="Microphone"><option value="">Default (browser speech)</option></select>
+    <h3>Chat system</h3>
+    <div class="row">
+      <select id="connType" aria-label="Chat connector">
+        <option value="none">Not connected</option><option value="sim">Simulator</option>
+        <option value="telegram">Telegram bot</option><option value="http">HTTP bridge</option>
+      </select>
+      <button id="connBtn">Connect</button><button id="simCustBtn" hidden>Simulate customer</button>
+    </div>
+    <input id="connCfg" hidden placeholder="Telegram bot token, or pollUrl|sendUrl">
+    <div class="row"><button id="expChatMd">Chat → MD</button><button id="expChatPdf">Chat → PDF</button>
+      <button id="expNoteMd">Note → MD</button><button id="expNotePdf">Note → PDF</button></div>
 
     <h2>Tool gate</h2>
     <div id="gate" class="muted">No pending AI write.</div>
