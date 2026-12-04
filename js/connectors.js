@@ -11,6 +11,7 @@ export class ConnectorError extends Error {
 export const CATEGORIES = { ai: 'AI models', office: 'Microsoft & Google', cloud: 'Cloud', dev: 'Developer & social', custom: 'Custom APIs' };
 
 async function http(ctx, url, { method = 'GET', headers = {}, body, signal } = {}) {
+  if (globalThis.navigator?.onLine === false) throw new ConnectorError('offline', `${ctx.label}: you are offline. Reconnect to use this service.`);
   const t0 = performance.now();
   const payload = body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body);
   const r = await ctx.fetch(url, { method, headers: { ...(payload && typeof body !== 'string' ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: payload, signal });
@@ -124,22 +125,65 @@ async function googleScopes(ctx, token) {
   return { identity: data.email || data.sub || 'token valid', scopes: String(data.scope || '').split(' ').filter(Boolean) };
 }
 
+// Drive, Docs, Sheets and Tasks only; Google still shows its consent screen.
+export const GOOGLE_ALL_SCOPES = ['drive', 'documents', 'spreadsheets', 'tasks'].map(s => `https://www.googleapis.com/auth/${s}`).join(' ');
+const GDOC = 'application/vnd.google-apps.document', GSHEET = 'application/vnd.google-apps.spreadsheet';
+const OFFLINE_MAX = 25, OFFLINE_BYTES = 200_000;
+
 class GoogleDriver extends Driver {
   static type = 'google'; static label = 'Google Workspace'; static category = 'office';
-  static help = 'OAuth access token (e.g. from the OAuth Playground) with the scopes you need.'; static link = 'https://developers.google.com/oauthplayground/';
-  static fields = [{ id: 'accessToken', label: 'OAuth access token', secret: true, placeholder: 'ya29…' }];
+  static help = 'Easiest: add your OAuth Client ID once, then press “Sign in with Google”. Or paste an access token from the OAuth Playground.'; static link = 'https://console.cloud.google.com/apis/credentials';
+  static fields = [
+    { id: 'accessToken', label: 'OAuth access token (filled by Sign in)', secret: true, placeholder: 'ya29…' },
+    { id: 'clientId', label: 'OAuth Client ID (for Sign in)', optional: true, placeholder: '123-abc.apps.googleusercontent.com' }
+  ];
   static capabilities = [
     { id: 'drive.list', label: 'Drive: list files', scope: ['auth/drive'] },
+    { id: 'drive.read', label: 'Drive: read a chosen file', scope: ['auth/drive'], browse: true },
+    { id: 'drive.sync', label: 'Drive: save recent files for offline use', scope: ['auth/drive'] },
+    { id: 'docs.recent', label: 'Docs: read recent documents', scope: ['auth/drive', 'auth/documents'] },
+    { id: 'sheets.recent', label: 'Sheets: read recent spreadsheets', scope: ['auth/drive', 'auth/spreadsheets'] },
+    { id: 'tasks.list', label: 'Tasks: open tasks', scope: ['auth/tasks'] },
     { id: 'gmail.list', label: 'Gmail: list messages', scope: ['auth/gmail', 'mail.google.com'] },
     { id: 'calendar.list', label: 'Calendar: upcoming events', scope: ['auth/calendar'] }
   ];
   get h() { return { Authorization: `Bearer ${cleanKey(this.c.accessToken)}` }; }
   inspect() { return googleScopes(this.ctx, this.c.accessToken); }
-  async run(cap) {
-    const g = u => http(this.ctx, u, { headers: this.h }).then(r => r.data);
-    if (cap === 'drive.list') return (await g('https://www.googleapis.com/drive/v3/files?pageSize=25&fields=files(id,name,mimeType,modifiedTime)')).files;
-    if (cap === 'gmail.list') return (await g('https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=10')).messages || [];
-    return (await g(`https://www.googleapis.com/calendar/v3/calendars/primary/events?maxResults=10&singleEvents=true&orderBy=startTime&timeMin=${encodeURIComponent(new Date().toISOString())}`)).items;
+  #g(u) { return http(this.ctx, u, { headers: this.h }).then(r => r.data); }
+  #recent(mime, n) {
+    const q = encodeURIComponent(`mimeType='${mime}' and trashed=false`);
+    return this.#g(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime desc&pageSize=${n}&fields=files(id,name,mimeType,modifiedTime)`).then(r => r.files || []);
+  }
+  async #body(f) {
+    const base = `https://www.googleapis.com/drive/v3/files/${f.id}`;
+    const url = f.mimeType === GDOC ? `${base}/export?mimeType=text/plain` : f.mimeType === GSHEET ? `${base}/export?mimeType=text/csv`
+      : /^text\/|json$|markdown$/.test(f.mimeType) ? `${base}?alt=media` : null;
+    if (!url) return null;
+    const t = await this.#g(url);
+    return (typeof t === 'string' ? t : JSON.stringify(t, null, 2)).slice(0, OFFLINE_BYTES);
+  }
+  async #read(mime, n) {
+    const out = [];
+    for (const f of await this.#recent(mime, n)) out.push({ ...f, text: await this.#body(f) });
+    return out;
+  }
+  // Returns documents ready to store on the device; the caller owns the storage.
+  async sync() {
+    const q = encodeURIComponent('trashed=false and mimeType != \'application/vnd.google-apps.folder\'');
+    const files = (await this.#g(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime desc&pageSize=${OFFLINE_MAX}&fields=files(id,name,mimeType,modifiedTime)`)).files || [];
+    const out = [];
+    for (const f of files) { try { const text = await this.#body(f); if (text !== null) out.push({ ...f, text, syncedAt: Date.now() }); } catch { /* skip unreadable file */ } }
+    return out;
+  }
+  async run(cap, a = {}) {
+    if (cap === 'drive.list') return (await this.#g('https://www.googleapis.com/drive/v3/files?pageSize=25&fields=files(id,name,mimeType,modifiedTime)')).files;
+    if (cap === 'drive.sync') return this.sync();
+    if (cap === 'drive.read') { if (!/^[\w-]+$/.test(a.id || '')) throw new ConnectorError('args', 'Bad file id'); return { name: a.name, text: await this.#body({ id: a.id, mimeType: a.mimeType }) }; }
+    if (cap === 'docs.recent') return this.#read(GDOC, 5);
+    if (cap === 'sheets.recent') return this.#read(GSHEET, 3);
+    if (cap === 'tasks.list') return (await this.#g('https://tasks.googleapis.com/tasks/v1/lists/@default/tasks?showCompleted=false')).items || [];
+    if (cap === 'gmail.list') return (await this.#g('https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=10')).messages || [];
+    return (await this.#g(`https://www.googleapis.com/calendar/v3/calendars/primary/events?maxResults=10&singleEvents=true&orderBy=startTime&timeMin=${encodeURIComponent(new Date().toISOString())}`)).items;
   }
 }
 
@@ -149,6 +193,8 @@ class MicrosoftDriver extends Driver {
   static fields = [{ id: 'accessToken', label: 'Graph access token', secret: true, placeholder: 'eyJ0…' }];
   static capabilities = [
     { id: 'files.list', label: 'OneDrive: list files', scope: ['Files.'] },
+    { id: 'files.children', label: 'OneDrive: browse folders', scope: ['Files.'], browse: true },
+    { id: 'files.read', label: 'OneDrive: read a chosen file', scope: ['Files.'], browse: true },
     { id: 'mail.list', label: 'Outlook: list messages', scope: ['Mail.'] },
     { id: 'calendar.list', label: 'Calendar: upcoming events', scope: ['Calendars.'] }
   ];
@@ -158,7 +204,13 @@ class MicrosoftDriver extends Driver {
     const scp = decodeJwt(cleanKey(this.c.accessToken))?.scp;
     return { identity: data.userPrincipalName || data.displayName, scopes: scp ? scp.split(' ') : null };
   }
-  async run(cap) {
+  async run(cap, a = {}) {
+    if (cap === 'files.children' || cap === 'files.read') {
+      if (a.id && !/^[\w!-]+$/.test(a.id)) throw new ConnectorError('args', 'Bad item id');
+      if (cap === 'files.children') return (await http(this.ctx, `https://graph.microsoft.com/v1.0/me/drive/${a.id ? `items/${a.id}` : 'root'}/children?$top=100&$select=id,name,size,folder`, { headers: this.h })).data.value;
+      const t = (await http(this.ctx, `https://graph.microsoft.com/v1.0/me/drive/items/${a.id}/content`, { headers: this.h })).data;
+      return { name: a.name, text: typeof t === 'string' ? t : JSON.stringify(t, null, 2) };
+    }
     const g = u => http(this.ctx, `https://graph.microsoft.com/v1.0${u}`, { headers: this.h }).then(r => r.data.value);
     if (cap === 'files.list') return g('/me/drive/root/children?$top=25&$select=id,name,size,lastModifiedDateTime');
     if (cap === 'mail.list') return g('/me/messages?$top=10&$select=id,subject,from,receivedDateTime');
@@ -222,6 +274,8 @@ class GithubDriver extends Driver {
   static capabilities = [
     { id: 'user.read', label: 'Read profile' },
     { id: 'repos.list', label: 'List repositories', scope: ['repo', 'public_repo'] },
+    { id: 'contents.list', label: 'Browse repository files', scope: ['repo', 'public_repo'], browse: true },
+    { id: 'contents.read', label: 'Read a chosen repository file', scope: ['repo', 'public_repo'], browse: true },
     { id: 'issues.list', label: 'List assigned issues', scope: ['repo', 'public_repo'] },
     { id: 'issue.create', label: 'Create issues', write: true, scope: ['repo', 'public_repo'] }
   ];
@@ -233,6 +287,13 @@ class GithubDriver extends Driver {
   }
   async run(cap, a = {}) {
     const g = u => http(this.ctx, `https://api.github.com${u}`, { headers: this.h }).then(r => r.data);
+    if (cap === 'contents.list' || cap === 'contents.read') {
+      if (!/^[\w-][\w.-]*\/(?!\.{1,2}$)[\w.-]+$/.test(a.repo || '')) throw new ConnectorError('args', 'Bad repository name');
+      const path = String(a.path || '').split('/').filter(Boolean).map(encodeURIComponent).join('/'), u = `https://api.github.com/repos/${a.repo}/contents/${path}`;
+      if (cap === 'contents.list') { const d = await g(`/repos/${a.repo}/contents/${path}`); return Array.isArray(d) ? d.map(x => ({ name: x.name, path: x.path, type: x.type, size: x.size })) : []; }
+      const t = (await http(this.ctx, u, { headers: { ...this.h, Accept: 'application/vnd.github.raw+json' } })).data;
+      return { name: a.path, text: typeof t === 'string' ? t : JSON.stringify(t, null, 2) };
+    }
     if (cap === 'user.read') return g('/user');
     if (cap === 'repos.list') return (await g('/user/repos?per_page=30&sort=updated')).map(r => ({ full_name: r.full_name, private: r.private, description: r.description }));
     if (cap === 'issues.list') return (await g('/issues?per_page=30')).map(i => ({ repo: i.repository?.full_name, number: i.number, title: i.title, url: i.html_url }));

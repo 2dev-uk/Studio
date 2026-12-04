@@ -1,7 +1,9 @@
 // 2Dev Studio: chat workspace whose integrations are all drivers behind a permission-gated ConnectorManager.
 import { SecureVault, MIN_PASSPHRASE } from './securevault.js';
 import { vendorLogo, CATEGORY_ICONS } from './icons.js';
-import { ConnectorManager, CATEGORIES } from './connectors.js';
+import { ConnectorManager, CATEGORIES, GOOGLE_ALL_SCOPES } from './connectors.js';
+import { googleToken } from './storage-driver.js';
+import { saveDriveFiles, listDriveFiles } from './offline.js';
 import { DEFAULT_GEMINI_MODEL } from './model-adapter.js';
 import { highlight, detectFormat } from './highlight.js';
 import { isChatModel, modelInfo, estimateCost, fmtUsd, fmtTokens, SUGGESTED, PRICING_LINKS } from './models.js';
@@ -15,6 +17,7 @@ const DEFAULT_MODELS = { gemini: DEFAULT_GEMINI_MODEL, openai: 'gpt-4o-mini', an
 const REASONS = {
   'not-connected': 'Not connected: add credentials in Connections',
   disabled: 'Connector is switched off',
+  offline: 'You are offline',
   'not-granted': 'Permission not granted in Connections',
   'provider-denied': 'The key itself lacks this scope'
 };
@@ -52,7 +55,7 @@ const time = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: 
 function actionsHtml(m) {
   return `<div class="flex flex-wrap gap-1 pt-1">
     <button class="act" data-a="copy">Copy</button>
-    ${m.role === 'model' ? `<button class="act ${m.pinned ? 'on' : ''}" data-a="pin">${m.pinned ? '📄 Single document ✓' : '📄 Single document'}</button>` : ''}
+    ${m.role === 'model' ? `<button class="act ${m.pinned ? 'on' : ''}" data-a="pin" title="Open in the file editor">${m.pinned ? '✎ Editing' : '✎ Edit'}</button>` : ''}
     <button class="act" data-a="export">Export</button>
     <button class="act" data-a="reset" title="End context here and revert files to this point">↺ Reset here</button>
   </div>`;
@@ -128,8 +131,7 @@ function bubbleEl(m) {
   } else if (m.role === 'pending') {
     el.className = 'self-start w-full max-w-[94%] bg-[#1e293b] border border-sky-500/40 rounded-2xl rounded-bl-sm px-3.5 py-2.5 space-y-1.5';
     el.innerHTML = `<div class="flex items-center gap-2 text-xs font-mono text-sky-300"><span class="spin"></span><span>Waiting for ${esc(m.targets)}…</span><span data-elapsed class="text-slate-400">${fmtElapsed(Date.now() - m.started)}</span><div class="flex-1"></div>
-      <button class="act ${m.showInfo ? 'on' : ''}" data-a="pinfo" title="Show the payload that was sent" aria-label="Show sent payload">ⓘ</button><button class="act !text-rose-300" data-a="stop" title="Stop waiting">■ Stop</button></div>
-      ${m.showInfo ? `<pre class="font-mono text-[11px] text-emerald-300 bg-[#05080f] border border-slate-800 rounded-xl p-3 max-h-72 overflow-auto whitespace-pre-wrap">${esc(m.payload)}</pre>` : ''}`;
+      <button class="act ${m.showInfo ? 'on' : ''}" data-a="pinfo" title="Show the payload that was sent" aria-label="Show sent payload">ⓘ</button><button class="act !text-rose-300" data-a="stop" title="Stop waiting">■ Stop</button></div>`;
   } else {
     el.className = 'self-stretch bg-rose-500/15 border border-rose-500/35 rounded-xl px-3.5 py-2.5';
     el.innerHTML = `<div class="text-xs text-rose-200 font-mono">${esc(m.text)}</div><div class="text-[10px] font-mono text-rose-400/80">ERROR · ${m.time}</div>`;
@@ -182,6 +184,11 @@ function copyText(t) {
   try { document.execCommand('copy'); } catch (e) {}
   ta.remove();
 }
+const openTelemetry = (p) => {
+  if (p) $('raw-json').textContent = p;
+  $('tele-body').classList.remove('hidden');
+  $('tele-body').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+};
 const onLogClick = (e) => {
   const btn = e.target.closest('button[data-a]'); if (!btn) return;
   const id = +btn.closest('[data-id]').dataset.id;
@@ -191,14 +198,14 @@ const onLogClick = (e) => {
   else if (btn.dataset.a === 'vback') { m.vi = Math.max(0, (m.vi ?? vers(m).length - 1) - 1); renderAll(); }
   else if (btn.dataset.a === 'vfwd') { const n = (m.vi ?? vers(m).length - 1) + 1; m.vi = n >= vers(m).length - 1 ? undefined : n; renderAll(); }
   else if (btn.dataset.a === 'vcode') { m.code = !m.code; m.json = false; renderAll(); }
-  else if (btn.dataset.a === 'dinfo') { m.showMeta = !m.showMeta; renderAll(); }
+  else if (btn.dataset.a === 'dinfo') openTelemetry(m.payload);
   else if (btn.dataset.a === 'ddel') {
     state.history.splice(idx, 1);
     if (state.pinnedId === m.id) state.pinnedId = null;
     renderAll();
   }
   else if (btn.dataset.a === 'stop') state.abort?.abort();
-  else if (btn.dataset.a === 'pinfo') { m.showInfo = !m.showInfo; renderAll(); }
+  else if (btn.dataset.a === 'pinfo') openTelemetry(m.payload);
   else if (btn.dataset.a === 'vjson') { m.json = !m.json; renderAll(); }
   else if (btn.dataset.a === 'vedit') { m.editing = true; m.json = false; m.draft = shownText(m); renderAll(); }
   else if (btn.dataset.a === 'vcancel') { m.editing = false; m.draft = undefined; renderAll(); }
@@ -334,18 +341,77 @@ $('btn-expand').onclick = () => {
 
 /* ---------- Context files ---------- */
 $('btn-attach').onclick = () => $('file-input').click();
-$('file-input').onchange = async (e) => {
-  for (const f of e.target.files) {
+async function readFiles(list, into) {
+  for (const f of list) {
     const isImage = f.type.startsWith('image/');
     const isText = f.type.startsWith('text/') || /\.(md|json|js|ts|css|html|py|txt|csv|yml|yaml|xml)$/i.test(f.name);
     if (isImage) {
       const data = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result.split(',')[1]); fr.readAsDataURL(f); });
-      state.files.push({ name: f.name, mime: f.type, data, isImage: true });
-    } else if (isText) state.files.push({ name: f.name, mime: 'text/plain', text: await f.text() });
+      into.push({ name: f.name, mime: f.type, data, isImage: true });
+    } else if (isText) into.push({ name: f.name, mime: 'text/plain', text: await f.text() });
     else { addError(`Unsupported context file type: ${f.name}`); }
   }
-  e.target.value = ''; renderTray(); syncSend();
-};
+}
+$('file-input').onchange = async (e) => { await readFiles(e.target.files, state.files); e.target.value = ''; renderTray(); syncSend(); };
+
+// Persistent context: sent with every request until removed.
+const ctxFiles = [];
+function renderCtx() {
+  $('ctx-list').innerHTML = ctxFiles.map((f, i) => `<span class="text-[11px] font-mono bg-slate-800 border border-slate-700 rounded-lg px-2 py-1">${f.isImage ? '🖼' : '📄'} ${esc(f.name)} <button data-crm="${i}" class="ml-1 text-slate-400 hover:text-rose-300" aria-label="Remove">×</button></span>`).join('');
+  $('ctx-count').textContent = ctxFiles.length ? `· ${ctxFiles.length} file${ctxFiles.length > 1 ? 's' : ''} in context` : '';
+}
+const addCtx = async (list) => { await readFiles(list, ctxFiles); renderCtx(); renderGauge(); };
+$('ctx-pick').onclick = () => $('ctx-input').click();
+$('ctx-input').onchange = async (e) => { await addCtx(e.target.files); e.target.value = ''; };
+$('ctx-list').addEventListener('click', (e) => { const i = e.target.dataset.crm; if (i === undefined) return; ctxFiles.splice(+i, 1); renderCtx(); renderGauge(); });
+
+/* Browse GitHub, Google Drive and OneDrive and add chosen files to context. */
+const SOURCES = [
+  { type: 'github', label: 'GitHub' }, { type: 'google', label: 'Google Drive' }, { type: 'microsoft', label: 'OneDrive' }
+];
+const MAX_CTX = 200_000;
+let br = null; // { type, stack: [{ repo?, path?|id? }], items }
+const brCall = (cap, args) => mgr.call(br.type, cap, args);
+async function brLoad() {
+  const box = $('ctx-browse'); box.classList.remove('hidden');
+  box.innerHTML = '<div class="text-xs text-slate-400">Loading…</div>';
+  try {
+    const at = br.stack.at(-1);
+    if (br.type === 'github') br.items = !at ? (await brCall('repos.list')).map((r) => ({ name: r.full_name, dir: true, repo: r.full_name, path: '' })) : (await brCall('contents.list', at)).map((x) => ({ name: x.name, dir: x.type === 'dir', repo: at.repo, path: x.path }));
+    else if (br.type === 'google') br.items = (await brCall('drive.list')).map((f) => ({ name: f.name, dir: false, id: f.id, mimeType: f.mimeType }));
+    else br.items = (await brCall('files.children', { id: at?.id })).map((f) => ({ name: f.name, dir: !!f.folder, id: f.id }));
+  } catch (err) { box.innerHTML = `<div class="text-xs text-rose-300">${esc(REASONS[err.code] || err.message)}</div>`; return; }
+  box.innerHTML = `<div class="flex items-center gap-2 text-[11px] font-mono text-slate-400 mb-1"><span class="font-semibold text-slate-200">${esc(SOURCES.find((x) => x.type === br.type).label)}</span>${br.stack.length ? '<button data-bk class="underline">← Back</button>' : ''}<button data-bx class="ml-auto underline">Close</button></div>`
+    + `<div class="max-h-56 overflow-y-auto flex flex-col">${br.items.map((x, n) => `<button data-bi="${n}" class="text-left text-xs px-2 py-1 rounded hover:bg-slate-800 truncate">${x.dir ? '📁' : '📄'} ${esc(x.name)}</button>`).join('') || '<div class="text-xs text-slate-500">Nothing here.</div>'}</div>`;
+}
+$('ctx-sources').innerHTML = SOURCES.map((x) => `<button type="button" data-src="${x.type}" class="chip">${x.label}</button>`).join('');
+function renderSources() {
+  $('ctx-sources').querySelectorAll('[data-src]').forEach((b) => {
+    const cap = { github: 'contents.read', google: 'drive.read', microsoft: 'files.read' }[b.dataset.src], g = mgr.can(b.dataset.src, cap);
+    b.disabled = !g.ok; b.title = g.ok ? 'Browse and add files' : (REASONS[g.reason] || g.reason) + (g.reason === 'not-granted' ? ' (re-save the connector to grant the new file permissions)' : '');
+  });
+}
+mgr.onChange(renderSources); renderSources();
+$('ctx-sources').addEventListener('click', (e) => { const b = e.target.closest('[data-src]'); if (!b || b.disabled) return; br = { type: b.dataset.src, stack: [] }; brLoad(); });
+$('ctx-browse').addEventListener('click', async (e) => {
+  if (e.target.closest('[data-bx]')) { $('ctx-browse').classList.add('hidden'); br = null; return; }
+  if (e.target.closest('[data-bk]')) { br.stack.pop(); brLoad(); return; }
+  const b = e.target.closest('[data-bi]'); if (!b) return;
+  const x = br.items[+b.dataset.bi];
+  if (x.dir) { br.stack.push(br.type === 'github' ? { repo: x.repo, path: x.path } : { id: x.id }); brLoad(); return; }
+  b.textContent = '⏳ ' + x.name;
+  try {
+    const r = await brCall({ github: 'contents.read', google: 'drive.read', microsoft: 'files.read' }[br.type], br.type === 'github' ? { repo: x.repo, path: x.path } : { id: x.id, name: x.name, mimeType: x.mimeType });
+    if (r.text == null) addError(`${x.name} can't be read as text.`);
+    else { ctxFiles.push({ name: x.name, mime: 'text/plain', text: String(r.text).slice(0, MAX_CTX) }); renderCtx(); renderGauge(); }
+  } catch (err) { addError(err.message); }
+  b.textContent = '✓ ' + x.name;
+});
+
+const zone = $('ctx-drop');
+['dragenter', 'dragover'].forEach((ev) => zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.add('border-sky-400'); }));
+['dragleave', 'drop'].forEach((ev) => zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.remove('border-sky-400'); }));
+zone.addEventListener('drop', (e) => addCtx(e.dataTransfer.files));
 function renderTray() {
   const t = $('attach-tray');
   t.classList.toggle('hidden', !state.files.length); t.classList.toggle('flex', !!state.files.length);
@@ -513,7 +579,7 @@ async function send(rawText) {
     : text;
 
   const parts = [];
-  state.files.forEach((f) => parts.push(f.isImage ? { inlineData: { mimeType: f.mime, data: f.data } } : { text: `File: ${f.name}\n\`\`\`\n${f.text}\n\`\`\`` }));
+  [...ctxFiles, ...state.files].forEach((f) => parts.push(f.isImage ? { inlineData: { mimeType: f.mime, data: f.data } } : { text: `File: ${f.name}\n\`\`\`\n${f.text}\n\`\`\`` }));
   images.forEach((u) => { const m = u.match(/^data:(.+?);base64,(.*)$/); if (m) parts.push({ inlineData: { mimeType: m[1], data: m[2] } }); });
   if (outbound) parts.push({ text: outbound });
 
@@ -583,7 +649,7 @@ $('btn-send').onclick = onSendClick;
 function actionList() {
   const out = [];
   for (const i of mgr.instances().filter(x => x.driver.category !== 'ai')) {
-    for (const c of i.driver.capabilities) if (!c.write) out.push({ id: i.id, cap: c.id, label: `${i.name} · ${c.label}`, ask: i.type === 'custom' });
+    for (const c of i.driver.capabilities) if (!c.write && !c.browse) out.push({ id: i.id, cap: c.id, label: `${i.name} · ${c.label}`, ask: i.type === 'custom' });
     if (i.type === 'github') out.push({ id: i.id, cap: 'issue.create', label: `${i.name} · Create issue from last reply`, write: true });
   }
   return out;
