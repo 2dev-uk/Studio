@@ -1,161 +1,168 @@
-<!doctype html>
-<html lang="en">
+<!DOCTYPE html>
+<html lang="en" class="dark">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com https://alcdn.msauth.net; style-src 'self' 'unsafe-inline' https://accounts.google.com; connect-src 'self' https://generativelanguage.googleapis.com https://www.googleapis.com https://tasks.googleapis.com https://graph.microsoft.com https://login.microsoftonline.com https://accounts.google.com https://api.openai.com https://openrouter.ai http://localhost:* http://127.0.0.1:*; frame-src https://accounts.google.com https://login.microsoftonline.com; img-src 'self' data:; object-src 'none'; base-uri 'none'">
-<meta name="theme-color" content="#0d1117">
-<title>2Dev Lineage Studio</title>
-<link rel="manifest" href="./manifest.json">
-<link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./styles.css">
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>2Dev Studio</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<script>tailwind.config={darkMode:'class',theme:{extend:{fontFamily:{sans:['Inter','system-ui','sans-serif'],mono:['JetBrains Mono','monospace']}}}};</script>
+<style>
+body{min-height:100dvh;padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}
+::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-track{background:#0f172a}::-webkit-scrollbar-thumb{background:#334155;border-radius:9999px}
+.md-render h1,.md-render h2,.md-render h3{color:#38bdf8;font-weight:600;margin:.5rem 0 .25rem}
+.md-render p{margin:.35rem 0}.md-render p:first-child{margin-top:0}.md-render p:last-child{margin-bottom:0}
+.md-render ul{list-style:disc;padding-left:1.25rem;margin:.35rem 0}
+.md-render ol{list-style:decimal;padding-left:1.25rem;margin:.35rem 0}
+.md-render blockquote{border-left:3px solid #38bdf8;padding-left:.75rem;color:#94a3b8;margin:.4rem 0;font-style:italic}
+.md-render code{font-family:'JetBrains Mono',monospace;font-size:.78rem;background:rgba(15,23,42,.85);color:#7dd3fc;padding:.1rem .35rem;border-radius:.35rem;border:1px solid rgba(51,65,85,.7)}
+.md-render pre{background:#090d16;border:1px solid #1e293b;border-radius:.65rem;padding:.65rem .8rem;overflow-x:auto;margin:.5rem 0}
+.md-render pre code{background:transparent;border:none;padding:0;color:#6ee7b7;font-size:.75rem;line-height:1.5}
+.md-render img{max-width:100%;border-radius:.5rem;margin:.25rem 0}
+#editor{outline:none;overflow-y:auto}
+#editor:empty:before{content:attr(data-placeholder);color:#64748b;pointer-events:none}
+#editor pre{background:#090d16;border:1px solid #1e293b;border-radius:.5rem;padding:.4rem .6rem;font-family:'JetBrains Mono',monospace;font-size:.78rem;color:#6ee7b7}
+#editor ul{list-style:disc;padding-left:1.25rem}#editor ol{list-style:decimal;padding-left:1.25rem}
+#editor img{max-height:120px;border-radius:.5rem;display:inline-block}
+.act{padding:.15rem .5rem;border-radius:.5rem;background:#0f172a;border:1px solid #334155;font:500 10px 'JetBrains Mono',monospace;color:#94a3b8}
+.act:hover{color:#e2e8f0;border-color:#475569}.act.on{color:#fbbf24;border-color:#f59e0b66;background:#f59e0b1f}
+.tb{width:1.9rem;height:1.9rem;border-radius:.5rem;font:600 12px 'JetBrains Mono',monospace;color:#cbd5e1}.tb:hover{background:#334155}
+</style>
+<link rel="manifest" href="./manifest.json" />
+<link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+<meta name="theme-color" content="#0f172a" />
+<style>
+.sw{appearance:none;width:2rem;height:1.1rem;border-radius:9999px;background:#334155;position:relative;cursor:pointer;transition:.15s;flex-shrink:0}
+.sw:checked{background:#10b981}.sw:before{content:'';position:absolute;top:2px;left:2px;width:calc(1.1rem - 4px);height:calc(1.1rem - 4px);border-radius:50%;background:#fff;transition:.15s}.sw:checked:before{left:calc(100% - 1.1rem + 2px)}
+.sw:disabled,.cap-off{opacity:.4;cursor:not-allowed}
+.chip{padding:.3rem .65rem;border-radius:.65rem;border:1px solid #334155;background:#0f172a;font-size:11px;color:#cbd5e1}
+.chip:hover:not(:disabled){border-color:#38bdf8;color:#e0f2fe}.chip:disabled{opacity:.35;cursor:not-allowed;text-decoration:line-through}
+.fld{width:100%;background:#0f172a;border:1px solid #334155;border-radius:.65rem;padding:.4rem .6rem;font:12px 'JetBrains Mono',monospace}.fld:focus{outline:none;border-color:#38bdf8}
+.gauge{height:8px;border-radius:9999px;background:#0f172a;border:1px solid #1e293b;display:flex;overflow:hidden}
+</style>
 </head>
-<body>
-<header id="topbar">
-  <strong>2Dev Lineage Studio</strong>
-  <label>Storage
-    <select id="driverSel">
-      <option value="local">Local (browser)</option>
-      <option value="sim-google">Simulator: Google Drive</option>
-      <option value="sim-onedrive">Simulator: OneDrive</option>
-      <option value="google-drive">Google Drive (live)</option>
-      <option value="onedrive">OneDrive (live)</option>
-    </select>
-  </label>
-  <span id="status" role="status"></span>
-  <button id="settingsBtn">Settings</button>
+<body class="bg-[#0f172a] text-slate-200 font-sans antialiased flex flex-col">
+
+<header class="bg-[#1e293b] border-b border-slate-700/80 px-3 sm:px-5 py-3 flex items-center justify-between gap-2 shrink-0 sticky top-0 z-30">
+  <div class="flex items-center gap-2.5 min-w-0">
+    <div class="w-8 h-8 rounded-lg bg-sky-500/15 border border-sky-500/35 flex items-center justify-center shrink-0"><span class="font-mono text-xs font-bold text-sky-400">2D</span></div>
+    <h1 class="text-xs sm:text-sm font-mono font-semibold text-slate-100 truncate">2Dev Studio</h1>
+  </div>
+  <button id="open-conn" class="px-3 py-1.5 rounded-full text-[11px] font-mono border flex items-center gap-1.5 shrink-0 bg-[#0f172a] border-slate-600 hover:border-sky-500"><span id="vault-dot" class="w-2 h-2 rounded-full"></span><span id="vault-text"></span></button>
 </header>
 
-<main id="panes">
-  <aside id="vault" aria-label="Source Vault">
-    <div class="row"><h2>Source Vault</h2><button id="newBtn">+ New 0x</button></div>
-    <ul id="noteList" class="list"></ul>
-    <h3>Cloud simulator</h3>
-    <button id="simEditBtn" title="Bumps the remote ETag so the next overwrite hits a 412 conflict">Simulate remote edit</button>
-    <h3>Version history</h3>
-    <ul id="versionList" class="list"></ul>
-  </aside>
-
-  <section id="canvas" aria-label="Authorship Canvas">
-    <div class="row">
-      <input id="titleInput" aria-label="Title" placeholder="Title">
-      <span id="depthBadge" class="badge"></span>
-    </div>
-    <textarea id="editor" spellcheck="true" placeholder="Write Markdown here…"></textarea>
-    <div class="row">
-      <button id="saveBranchBtn" class="primary">Save as branch (+1x)</button>
-      <button id="overwriteBtn">CAS overwrite…</button>
-      <span id="driftNote" class="muted"></span>
-    </div>
-    <h3>Preview</h3>
-    <article id="preview"></article>
-  </section>
-
-  <aside id="inspector" aria-label="Context and Governance">
-    <h2>Context window</h2>
-    <div class="row">
-      <select id="limitSel" aria-label="Window limit">
-        <option value="32000">32k</option>
-        <option value="128000" selected>128k</option>
-        <option value="1000000">1M</option>
-      </select>
-      <span id="gaugeText" class="muted"></span>
-    </div>
-    <div id="gauge" role="img" aria-label="Context token gauge"><div id="gAnchor"></div><div id="gTurns"></div></div>
-    <div class="legend"><span class="dot a"></span>Pinned 0x <span id="aTok">0</span>
-      <span class="dot t"></span>Turns <span id="tTok">0</span></div>
-    <div class="row">
-      <button id="pruneBtn">Prune rolling turns</button>
-      <button id="reanchorBtn">Re-anchor to 0x root</button>
-    </div>
-    <label class="check"><input type="checkbox" id="pinToggle"> Pin current note in context</label>
-
-    <h2>Assistant</h2>
-    <div id="chat" aria-live="polite"></div>
-    <div class="row">
-      <select id="sendAs" aria-label="Send as"><option value="user">Me → AI</option><option value="human">Human agent → customer</option></select>
-    </div>
-    <div class="row chatbox">
-      <div class="inputwrap">
-        <input id="chatInput" placeholder="Ask the model…">
-        <button id="chatMic" type="button" aria-pressed="false" title="Dictate" aria-label="Dictate">🎤</button>
+<main class="flex-1 w-full max-w-7xl mx-auto p-3 sm:p-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] items-start">
+  <div class="flex flex-col gap-4 min-w-0">
+    <section class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl p-4 space-y-3 shadow-lg">
+      <h2 class="text-xs font-mono font-semibold uppercase tracking-wider border-b border-slate-700/80 pb-2">AI model</h2>
+      <div id="ai-none" class="hidden text-xs text-amber-300">No AI connector is active. Open <b>Connections</b>, add a key and leave “Chat completions” permitted.</div>
+      <div id="ai-row" class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
+        <select id="ai-conn" class="fld"></select>
+        <input id="ai-model" list="ai-models" class="fld" placeholder="Model ID" />
+        <datalist id="ai-models"></datalist>
+        <button id="ai-load" class="px-3 py-2 rounded-xl bg-[#0f172a] border border-slate-700 text-[11px] font-mono hover:border-sky-500">Load models</button>
       </div>
-      <button id="sendBtn" class="primary">Send</button>
-    </div>
-    <select id="micSel" aria-label="Microphone"><option value="">Default (browser speech)</option></select>
-    <h3>Chat system</h3>
-    <div class="row">
-      <select id="connType" aria-label="Chat connector">
-        <option value="none">Not connected</option><option value="sim">Simulator</option>
-        <option value="telegram">Telegram bot</option><option value="http">HTTP bridge</option>
-      </select>
-      <button id="connBtn">Connect</button><button id="simCustBtn" hidden>Simulate customer</button>
-    </div>
-    <input id="connCfg" hidden placeholder="Telegram bot token, or pollUrl|sendUrl">
-    <div class="row"><button id="expChatMd">Chat → MD</button><button id="expChatPdf">Chat → PDF</button>
-      <button id="expNoteMd">Note → MD</button><button id="expNotePdf">Note → PDF</button></div>
+    </section>
 
-    <h2>Tool gate</h2>
-    <div id="gate" class="muted">No pending AI write.</div>
+    <section class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl p-4 space-y-2 shadow-lg">
+      <h2 class="text-xs font-mono font-semibold uppercase tracking-wider border-b border-slate-700/80 pb-2">Connected actions <span class="normal-case text-slate-500 font-normal">· results attach as context · greyed = not permitted</span></h2>
+      <div id="actions" class="flex flex-wrap gap-1.5"></div>
+    </section>
 
-    <h2>Envelope (JSON-LD)</h2>
-    <pre id="envView"></pre>
+    <section class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl p-4 flex flex-col gap-3 shadow-lg">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/80 pb-2.5">
+        <h2 class="text-xs font-mono font-semibold uppercase tracking-wider">Chat</h2>
+        <button id="clear" class="px-3 py-1.5 rounded-xl bg-[#0f172a] border border-slate-700 text-[11px] font-mono text-slate-400 hover:text-slate-200">Clear</button>
+      </div>
+      <div id="chat-log" class="min-h-[250px] max-h-[52dvh] overflow-y-auto space-y-3 p-2.5 rounded-xl bg-[#0f172a]/80 border border-slate-800 flex flex-col"></div>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-[11px] font-mono text-slate-400">Quick Tests:</span>
+        <button data-q="Say Hi" class="quick px-3 py-1.5 rounded-xl bg-sky-500/15 border border-sky-500/35 text-sky-200 text-xs">Say Hi</button>
+        <button data-q="Test Markdown" class="quick px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-200 text-xs">Test Markdown</button>
+      </div>
+      <div id="composer" class="bg-[#0f172a] border border-slate-700 rounded-2xl focus-within:border-sky-500">
+        <div id="toolbar" class="hidden flex-wrap items-center gap-1 px-2 pt-2 border-b border-slate-800 pb-1.5">
+          <button type="button" class="tb" data-cmd="bold" title="Bold"><b>B</b></button>
+          <button type="button" class="tb" data-cmd="italic" title="Italic"><i>I</i></button>
+          <button type="button" class="tb" data-cmd="code" title="Code block">&lt;/&gt;</button>
+          <button type="button" class="tb" data-cmd="insertOrderedList" title="Ordered list">1.</button>
+          <button type="button" class="tb" data-cmd="insertUnorderedList" title="Bullet list">•</button>
+        </div>
+        <div id="attach-tray" class="hidden flex-wrap gap-2 px-3 pt-2"></div>
+        <div id="editor" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Message… (paste images, rich text)" class="px-3.5 py-2.5 text-sm text-slate-100 min-h-[44px] max-h-32"></div>
+        <div class="flex items-center gap-1.5 px-2 pb-2">
+          <button type="button" id="btn-attach" title="Add context files" class="tb text-base">📎</button>
+          <input type="file" id="file-input" multiple class="hidden" />
+          <button type="button" id="btn-format" title="Open rich text tools" class="tb">Aa</button>
+          <button type="button" id="btn-expand" title="Expand composer" class="tb">⤢</button>
+          <div class="flex-1"></div>
+          <button type="button" id="btn-mic" title="Dictate" class="tb text-base">🎤</button>
+          <button type="button" id="btn-send" title="Send" class="hidden w-9 h-9 rounded-full bg-sky-500 hover:bg-sky-400 text-slate-950 items-center justify-center font-bold"><span id="send-icon">➤</span></button>
+        </div>
+      </div>
+    </section>
 
-    <h2>Tasks</h2>
-    <div class="row">
-      <select id="taskDriverSel" aria-label="Task driver">
-        <option value="local">Local queue</option>
-        <option value="google">Google Tasks</option>
-        <option value="microsoft">Microsoft To Do</option>
-      </select>
-    </div>
-    <div class="row"><input id="taskTitle" placeholder="New task"><input id="taskDue" type="date"><button id="taskAdd">Add</button></div>
-    <ul id="taskList" class="list"></ul>
+    <section class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl overflow-hidden shadow-lg">
+      <button id="tele-toggle" class="w-full px-4 py-3 flex justify-between text-left text-xs font-mono font-semibold uppercase tracking-wider">
+        <span>Telemetry &amp; Raw Payload</span><span id="tele-tag" class="text-slate-400 normal-case">Awaiting request</span>
+      </button>
+      <div id="tele-body" class="hidden p-4 border-t border-slate-700/80 bg-[#090d16] space-y-3">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 font-mono text-xs">
+          <div class="bg-[#0f172a] border border-slate-800 rounded-xl p-2.5"><span class="block text-[10px] text-slate-400">HTTP</span><b id="st-http">--</b></div>
+          <div class="bg-[#0f172a] border border-slate-800 rounded-xl p-2.5"><span class="block text-[10px] text-slate-400">LATENCY</span><b id="st-lat" class="text-sky-300">-- ms</b></div>
+          <div class="bg-[#0f172a] border border-slate-800 rounded-xl p-2.5"><span class="block text-[10px] text-slate-400">PAYLOAD</span><b id="st-pay" class="text-amber-300">-- KB</b></div>
+          <div class="bg-[#0f172a] border border-slate-800 rounded-xl p-2.5"><span class="block text-[10px] text-slate-400">TOKENS IN/OUT</span><b id="st-tok" class="text-emerald-300">-- / --</b></div>
+        </div>
+        <div class="flex justify-end"><button id="copy-json" class="act">Copy JSON</button></div>
+        <pre id="raw-json" class="font-mono text-[11px] text-emerald-300 bg-[#05080f] border border-slate-800 rounded-xl p-3 max-h-60 overflow-auto">// Raw JSON appears here</pre>
+      </div>
+    </section>
+  </div>
+
+  <aside class="flex flex-col gap-4 min-w-0">
+    <section class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl p-4 space-y-2.5 shadow-lg">
+      <h2 class="text-xs font-mono font-semibold uppercase tracking-wider border-b border-slate-700/80 pb-2">Context window</h2>
+      <div class="flex items-center justify-between gap-2"><b id="tok-total" class="font-mono text-xs">0 / 32,768</b>
+        <select id="win" class="fld !w-auto"><option value="32768">32k</option><option value="131072">128k</option><option value="1048576">1M</option></select></div>
+      <div class="gauge"><div id="g-pin" class="bg-amber-400"></div><div id="g-turn" class="bg-sky-400"></div></div>
+      <div class="flex justify-between text-[10px] font-mono text-slate-400"><span>Pinned+files <b id="n-pin">0</b></span><span>Turns <b id="n-turn">0</b></span><span id="n-free"></span></div>
+      <p class="text-[10px] text-slate-500">Oldest turns drop out of requests first once the window is full; pinned reply, canvas and files always stay.</p>
+    </section>
+
+    <section class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl p-4 space-y-2 shadow-lg">
+      <div class="flex items-center justify-between border-b border-slate-700/80 pb-2"><h2 class="text-xs font-mono font-semibold uppercase tracking-wider">Canvas</h2><span id="etag" class="font-mono text-[10px] text-slate-400">etag 0x1</span></div>
+      <textarea id="canvas" rows="8" spellcheck="true" placeholder="Working document (kept in context while it has text)…" class="fld !font-sans !text-xs"></textarea>
+      <div class="flex gap-2"><input id="canvas-ask" class="fld" placeholder="Instruction, e.g. tighten the intro" /><button id="canvas-go" class="px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-semibold shrink-0">AI write</button></div>
+      <p class="text-[10px] text-slate-500">Writes are CAS-guarded: if you edit while the model works, you review a diff before anything is overwritten.</p>
+    </section>
+
+    <a href="./prototype/" class="hidden"></a>
+    <p class="text-[10px] text-slate-500 px-1">Earlier experiments: <a class="underline" href="./prototype/one.html">01</a> <a class="underline" href="./prototype/two.html">02</a> <a class="underline" href="./prototype/three.html">03</a> <a class="underline" href="./prototype/four.html">04</a> <a class="underline" href="./prototype/five.html">05</a> · <a class="underline" href="./legacy.html">Legacy Studio</a></p>
   </aside>
 </main>
 
-<footer id="voiceBar">
-  <button id="micBtn" aria-pressed="false">🎤 Dictate</button>
-  <span id="voiceText" class="muted">Speech appends to the current note.</span>
-</footer>
-
-<dialog id="diffModal">
-  <h2 id="diffTitle"></h2>
-  <p id="diffMsg" class="muted"></p>
-  <div class="diffgrid">
-    <div><h4 id="diffLeftT">Before</h4><pre id="diffLeft"></pre></div>
-    <div><h4 id="diffRightT">After</h4><pre id="diffRight"></pre></div>
+<!-- Connections -->
+<div id="conn-overlay" class="hidden fixed inset-0 z-40 bg-black/60"></div>
+<aside id="conn-panel" class="fixed top-0 right-0 bottom-0 z-50 w-full max-w-lg bg-[#0f172a] border-l border-slate-700 shadow-2xl transform translate-x-full transition-transform flex flex-col">
+  <div class="px-4 py-3 border-b border-slate-700 flex items-center justify-between bg-[#1e293b]">
+    <div><h2 class="text-sm font-mono font-semibold">Connections &amp; permissions</h2><p class="text-[10px] text-slate-400">Keys stay on this device. Switch a connector or a single permission off and its features are greyed out and never call the API.</p></div>
+    <button id="close-conn" class="tb text-lg" title="Close">×</button>
   </div>
-  <div class="row end" id="diffBtns"></div>
+  <div id="conn-body" class="flex-1 overflow-y-auto p-3 space-y-4"></div>
+  <div id="storage-note" class="px-4 py-2 border-t border-slate-800 text-[10px] text-slate-500"></div>
+</aside>
+
+<dialog id="conflict" class="bg-[#1e293b] text-slate-200 rounded-2xl border border-slate-600 p-0 w-[min(46rem,94vw)]">
+  <div class="p-4 space-y-3">
+    <b class="text-sm font-mono text-amber-300">CAS conflict · the canvas changed while the model was writing</b>
+    <div class="grid sm:grid-cols-2 gap-2"><div><div class="text-[10px] font-mono text-slate-400 mb-1">YOUR CURRENT TEXT</div><pre id="cf-mine" class="fld whitespace-pre-wrap max-h-60 overflow-auto"></pre></div>
+    <div><div class="text-[10px] font-mono text-slate-400 mb-1">AI PROPOSAL</div><pre id="cf-ai" class="fld whitespace-pre-wrap max-h-60 overflow-auto"></pre></div></div>
+    <div class="flex flex-wrap justify-end gap-2"><button id="cf-keep" class="act !text-xs !py-1.5">Keep mine</button><button id="cf-branch" class="act !text-xs !py-1.5">Append as branch</button><button id="cf-force" class="act on !text-xs !py-1.5">Overwrite with AI</button></div>
+  </div>
 </dialog>
 
-<dialog id="settingsModal">
-  <h2>Settings (BYOK)</h2>
-  <p class="muted">Keys stay in this browser only. API key and tokens use sessionStorage; client IDs use localStorage.</p>
-  <label>Provider
-    <select id="provSel"><option value="gemini">Gemini</option><option value="openai">OpenAI-compatible</option></select></label>
-  <div class="row"><a id="keyLink" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Get an API key ↗</a>
-    <button id="loadModelsBtn" type="button">Load available models</button></div>
-  <label>Model <input id="modelIn" list="modelList" placeholder="gemini-flash-latest / gpt-4o-mini / llama3"></label>
-  <datalist id="modelList"></datalist>
-  <label>Base URL (OpenAI-compatible) <input id="baseIn" placeholder="https://api.openai.com/v1 or http://localhost:11434/v1"></label>
-  <label>API key <input id="keyIn" type="password" autocomplete="off"></label>
-  <div class="row"><button id="gSignBtn" type="button">Sign in with Google (Gemini OAuth)</button><button id="orBtn" type="button">Sign in with OpenRouter (OAuth)</button></div>
-  <p class="muted">OpenAI and Ollama have no OAuth for web apps; use the key link above.</p>
-  <p class="muted">CSP only allows the listed API hosts plus localhost; edit connect-src in index.html for other custom endpoints.</p>
-  <label>Google OAuth Client ID <input id="gidIn" autocomplete="off"></label>
-  <label>Microsoft (Entra) Client ID <input id="midIn" autocomplete="off"></label>
-  <h3>Prototypes</h3>
-  <nav class="row" id="protoLinks">
-    <a href="./prototype/one.html">01 · BYOK Handshake</a>
-    <a href="./prototype/two.html">02 · WebCrypto &amp; CSR</a>
-    <a href="./prototype/three.html">03 · Tool-Calling Bridge</a>
-    <a href="./prototype/four.html">04 · Context &amp; Storage Guard</a>
-    <a href="./prototype/five.html">05 · Chat Composer</a>
-  </nav>
-  <div class="row end"><button id="settingsClose" class="primary">Save</button></div>
-</dialog>
-
-<script type="module" src="./js/app.js"></script>
+<script type="module" src="./js/studio.js"></script>
 </body>
 </html>
