@@ -57,6 +57,18 @@ function actionsHtml(m) {
     <button class="act" data-a="reset" title="End context here and revert files to this point">↺ Reset here</button>
   </div>`;
 }
+const ico = (d) => `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICONS = {
+  copy: ico('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 012-2h9"/>'),
+  export: ico('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
+  del: ico('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
+  info: ico('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/>')
+};
+const iconBtn = (a, title, on) => `<button class="act ${on ? 'on' : ''}" data-a="${a}" title="${title}" aria-label="${title}">${ICONS[a === 'dinfo' ? 'info' : a === 'ddel' ? 'del' : a]}</button>`;
+function docActionsHtml(m) {
+  return `<div class="flex flex-wrap gap-1 pt-1">${iconBtn('copy', 'Copy')}${iconBtn('export', 'Export')}${iconBtn('dinfo', 'Info', m.showMeta)}${iconBtn('ddel', 'Delete document')}
+    <button class="act on" data-a="pin" title="Leave single document mode">📄 ✓</button></div>`;
+}
 // Pinned box: every AI reply (or manual edit) becomes a new version; older versions stay viewable.
 const vers = (m) => (m.versions ||= [{ text: m.text, time: m.time, by: m.by, prompt: m.lastPrompt || '' }]);
 function addVersion(m, text, by, prompt) {
@@ -84,7 +96,7 @@ function pinnedHtml(m) {
       <div class="flex-1"></div><button class="act ${m.code ? 'on' : ''}" data-a="vcode" title="Toggle between rendered view and highlighted source">&lt;/&gt; Code</button><button class="act ${m.json ? 'on' : ''}" data-a="vjson" title="Show all versions as JSON">{ } JSON</button><button class="act" data-a="vedit">✎ Edit</button></div>
     ${latest ? '' : `<div class="text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2 py-1 flex items-center gap-2">Viewing an older version <button class="act" data-a="vrestore">↩ Restore as new version</button></div>`}
     ${body}
-    <div class="text-[10px] font-mono text-emerald-400/80">${esc((v.by || 'AI').toUpperCase())} · ${v.time}${v.prompt ? ` · “${esc(v.prompt.slice(0, 60))}”` : ''}</div>`;
+    ${m.showMeta ? `<div class="text-[10px] font-mono text-emerald-400/80">${esc((v.by || 'AI').toUpperCase())} · ${v.time}${v.prompt ? ` · “${esc(v.prompt.slice(0, 60))}”` : ''}</div>` : ''}`;
 }
 function bubbleEl(m) {
   const el = document.createElement('div');
@@ -106,8 +118,8 @@ function bubbleEl(m) {
         ${v.error ? '' : `<div class="flex gap-1"><button class="act ${m.chosen === i ? 'on' : ''}" data-a="usev" data-vi="${i}">${m.chosen === i ? '✓ In context' : 'Use as context'}</button><button class="act" data-a="copyv" data-vi="${i}">Copy</button></div>`}
       </div>`).join('')}</div><div class="text-[10px] font-mono text-emerald-400/80">${m.time}</div>`;
   } else if (m.role === 'model' && m.pinned && !m.variants) {
-    el.className = 'self-start w-full max-w-[96%] bg-[#1e293b] border border-amber-500/50 rounded-2xl rounded-bl-sm px-3.5 py-2.5 space-y-1.5';
-    el.innerHTML = pinnedHtml(m) + actionsHtml(m);
+    el.className = 'self-stretch w-full bg-[#1e293b] border border-amber-500/50 rounded-2xl rounded-bl-sm px-3.5 py-2.5 space-y-1.5';
+    el.innerHTML = pinnedHtml(m) + docActionsHtml(m);
   } else if (m.role === 'model') {
     el.className = 'self-start w-full max-w-[94%] bg-[#1e293b] border rounded-2xl rounded-bl-sm px-3.5 py-2.5 space-y-1.5 ' + (m.pinned ? 'border-amber-500/50' : 'border-slate-700');
     el.innerHTML = `${m.pinned && m.lastPrompt ? `<div class="text-[10px] font-mono text-sky-300/80 truncate">↳ ${esc(m.lastPrompt)}</div>` : ''}
@@ -132,7 +144,10 @@ function renderAll() {
     log.innerHTML = '<div class="my-auto text-center p-4 text-xs text-slate-400">Connect an AI key (top right), then say hi. Switch a reply to single document mode (📄) to keep one live document.</div>';
   }
   visible.forEach((m) => log.appendChild(bubbleEl(m)));
-  log.scrollTop = log.scrollHeight;
+  document.body.classList.toggle('doc-mode', visible.some((m) => m.id === state.pinnedId));
+  // With a document open, keep the chat above it in view rather than jumping to the very bottom.
+  const doc = log.querySelector(`[data-id="${state.pinnedId}"]`);
+  log.scrollTop = doc ? Math.max(0, doc.offsetTop - log.offsetTop - 56) : log.scrollHeight;
   renderGauge();
 }
 const fmtElapsed = (ms) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -169,6 +184,12 @@ $('chat-log').addEventListener('click', (e) => {
   else if (btn.dataset.a === 'vback') { m.vi = Math.max(0, (m.vi ?? vers(m).length - 1) - 1); renderAll(); }
   else if (btn.dataset.a === 'vfwd') { const n = (m.vi ?? vers(m).length - 1) + 1; m.vi = n >= vers(m).length - 1 ? undefined : n; renderAll(); }
   else if (btn.dataset.a === 'vcode') { m.code = !m.code; m.json = false; renderAll(); }
+  else if (btn.dataset.a === 'dinfo') { m.showMeta = !m.showMeta; renderAll(); }
+  else if (btn.dataset.a === 'ddel') {
+    state.history.splice(idx, 1);
+    if (state.pinnedId === m.id) state.pinnedId = null;
+    renderAll();
+  }
   else if (btn.dataset.a === 'stop') state.abort?.abort();
   else if (btn.dataset.a === 'pinfo') { m.showInfo = !m.showInfo; renderAll(); }
   else if (btn.dataset.a === 'vjson') { m.json = !m.json; renderAll(); }
