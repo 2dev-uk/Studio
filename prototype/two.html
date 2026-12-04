@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>2Dev Proto 02 · Client-Side WebCrypto Key & CSR Generator</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #121826;
+      --panel-2: #182133;
+      --border: #26324a;
+      --text: #e6edf7;
+      --muted: #8b9bb4;
+      --accent: #38bdf8;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      padding: env(safe-area-inset-top) 12px env(safe-area-inset-bottom);
+    }
+    .wrap { max-width: 820px; margin: 12px auto; display: flex; flex-direction: column; gap: 12px; }
+    header, .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .badge {
+      background: rgba(52,211,153,.15);
+      color: var(--ok);
+      border: 1px solid rgba(52,211,153,.35);
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 6px;
+    }
+    h2 { margin: 0 0 10px; font-size: 12px; font-family: var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+    input, select, textarea, button {
+      font-family: inherit;
+      font-size: 13px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 8px 10px;
+    }
+    textarea { font-family: var(--mono); font-size: 11px; min-height: 150px; resize: vertical; }
+    button.primary { background: var(--accent); color: #04101c; border-color: var(--accent); font-weight: 700; cursor: pointer; }
+    button.ghost { cursor: pointer; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .note { font-size: 12px; color: var(--muted); line-height: 1.45; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div style="font-weight:700;font-size:14px;"><span class="badge">02</span> 2Dev Proto 02 // Browser WebCrypto Key &amp; PKCS#10 CSR</div>
+      <div id="status" style="font-family:var(--mono);font-size:11px;color:var(--ok);">100% Offline · Zero External Libs</div>
+    </header>
+
+    <section class="card">
+      <h2>1. Keypair &amp; Subject Distinguished Name (DN)</h2>
+      <div class="grid">
+        <label>Key Algorithm
+          <select id="alg">
+            <option value="ECDSA-P256">ECDSA P-256 (prime256v1 · Recommended)</option>
+            <option value="ECDSA-P384">ECDSA P-384 (secp384r1)</option>
+            <option value="RSA-2048">RSA-2048 (RSASSA-PKCS1-v1_5)</option>
+            <option value="RSA-4096">RSA-4096 (High Security)</option>
+          </select>
+        </label>
+        <label>Key Export Policy
+          <select id="extractable">
+            <option value="true">Extractable PEM (Download Private Key)</option>
+            <option value="false">Non-Extractable Handle (Sealed in Browser)</option>
+          </select>
+        </label>
+        <label>Common Name (CN)
+          <input id="cn" type="text" value="harness.2dev.uk" />
+        </label>
+        <label>Subject Alternative Names (SAN DNS, comma-separated)
+          <input id="sans" type="text" value="harness.2dev.uk, *.2dev.uk" />
+        </label>
+        <label>Organization (O)
+          <input id="org" type="text" value="2Dev Sovereign Systems" />
+        </label>
+        <label>Country (C - 2 Letters)
+          <input id="country" type="text" maxlength="2" value="GB" />
+        </label>
+      </div>
+      <div class="row" style="margin-top:12px;">
+        <button class="primary" id="genBtn">Mint Keypair &amp; Sign CSR</button>
+        <span class="note">Private key is minted inside <code>window.crypto.subtle</code> and never crosses the network.</span>
+      </div>
+    </section>
+
+    <div class="grid">
+      <section class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+          <h2 style="margin:0;">2. PKCS#10 CSR (PEM)</h2>
+          <button class="ghost" id="copyCsrBtn">Copy CSR</button>
+        </div>
+        <textarea id="csrOut" readonly placeholder="-----BEGIN CERTIFICATE REQUEST-----"></textarea>
+      </section>
+
+      <section class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+          <h2 style="margin:0;">3. Private Key (PKCS#8 PEM)</h2>
+          <button class="ghost" id="copyKeyBtn">Copy Key</button>
+        </div>
+        <textarea id="keyOut" readonly placeholder="-----BEGIN PRIVATE KEY-----"></textarea>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    // === MINIMAL ASN.1 DER ENCODER (ZERO EXTERNAL DEPENDENCIES) ===
+    const enc = new TextEncoder();
+
+    function derLen(len) {
+      if (len < 128) return new Uint8Array([len]);
+      const bytes = [];
+      let tmp = len;
+      while (tmp > 0) { bytes.unshift(tmp & 0xff); tmp >>= 8; }
+      return new Uint8Array([0x80 | bytes.length, ...bytes]);
+    }
+
+    function tlv(tag, ...chunks) {
+      const total = chunks.reduce((s, c) => s + c.length, 0);
+      const lenBytes = derLen(total);
+      const out = new Uint8Array(1 + lenBytes.length + total);
+      out[0] = tag;
+      out.set(lenBytes, 1);
+      let off = 1 + lenBytes.length;
+      for (const c of chunks) { out.set(c, off); off += c.length; }
+      return out;
+    }
+
+    const seq = (...c) => tlv(0x30, ...c);
+    const set = (...c) => tlv(0x31, ...c);
+    const ctx = (n, ...c) => tlv(0xa0 | n, ...c);
+    const int0 = new Uint8Array([0x02, 0x01, 0x00]);
+    const oid = (bytes) => tlv(0x06, new Uint8Array(bytes));
+    const utf8 = (s) => tlv(0x0c, enc.encode(s));
+    const printStr = (s) => tlv(0x13, enc.encode(s));
+    const bitStr = (bytes) => {
+      const b = new Uint8Array(bytes.length + 1);
+      b[0] = 0x00;
+      b.set(bytes, 1);
+      return tlv(0x03, b);
+    };
+    const octStr = (bytes) => tlv(0x04, bytes);
+
+    // OIDs
+    const OID_CN = [0x55, 0x04, 0x03];
+    const OID_O  = [0x55, 0x04, 0x0a];
+    const OID_C  = [0x55, 0x04, 0x06];
+    const OID_EXT_REQ = [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x0e];
+    const OID_SAN = [0x55, 0x1d, 0x11];
+    const OID_ECDSA_SHA256 = [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02];
+    const OID_RSA_SHA256   = [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b];
+
+    function rawEcdsaToDer(rawSig) {
+      const half = rawSig.length / 2;
+      const toDerInt = (slice) => {
+        let i = 0;
+        while (i < slice.length - 1 && slice[i] === 0) i++;
+        let s = slice.slice(i);
+        if (s[0] & 0x80) s = new Uint8Array([0x00, ...s]);
+        return tlv(0x02, s);
+      };
+      return seq(toDerInt(rawSig.slice(0, half)), toDerInt(rawSig.slice(half)));
+    }
+
+    function toPem(label, derBytes) {
+      let bin = '';
+      for (let i = 0; i < derBytes.length; i++) bin += String.fromCharCode(derBytes[i]);
+      const b64 = btoa(bin).match(/.{1,64}/g).join('\n');
+      return `-----BEGIN ${label}-----\n${b64}\n-----END ${label}-----`;
+    }
+
+    document.getElementById('genBtn').onclick = async () => {
+      const algChoice = document.getElementById('alg').value;
+      const isExtractable = document.getElementById('extractable').value === 'true';
+      const cn = document.getElementById('cn').value.trim();
+      const org = document.getElementById('org').value.trim();
+      const country = document.getElementById('country').value.trim().toUpperCase();
+      const sanList = document.getElementById('sans').value.split(',').map(s => s.trim()).filter(Boolean);
+
+      const isEc = algChoice.startsWith('ECDSA');
+      const genParams = isEc
+        ? { name: 'ECDSA', namedCurve: algChoice === 'ECDSA-P384' ? 'P-384' : 'P-256' }
+        : { name: 'RSASSA-PKCS1-v1_5', modulusLength: algChoice === 'RSA-4096' ? 4096 : 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' };
+
+      const keyPair = await crypto.subtle.generateKey(genParams, isExtractable, ['sign', 'verify']);
+      const spki = new Uint8Array(await crypto.subtle.exportKey('spki', keyPair.publicKey));
+
+      // Build Subject DN
+      const rdns = [];
+      if (country) rdns.push(set(seq(oid(OID_C), printStr(country))));
+      if (org) rdns.push(set(seq(oid(OID_O), utf8(org))));
+      if (cn) rdns.push(set(seq(oid(OID_CN), utf8(cn))));
+      const subject = seq(...rdns);
+
+      // Build X.509v3 SAN Extension Attribute
+      const dnsEntries = sanList.map(dns => tlv(0x82, enc.encode(dns)));
+      const sanExt = seq(oid(OID_SAN), octStr(seq(...dnsEntries)));
+      const extAttr = seq(oid(OID_EXT_REQ), set(seq(sanExt)));
+      const attrs = sanList.length ? ctx(0, extAttr) : ctx(0);
+
+      const cri = seq(int0, subject, spki, attrs);
+      const signParams = isEc ? { name: 'ECDSA', hash: 'SHA-256' } : { name: 'RSASSA-PKCS1-v1_5' };
+      const rawSig = new Uint8Array(await crypto.subtle.sign(signParams, keyPair.privateKey, cri));
+      const derSig = isEc ? rawEcdsaToDer(rawSig) : rawSig;
+
+      const sigAlgOid = isEc
+        ? seq(oid(OID_ECDSA_SHA256))
+        : seq(oid(OID_RSA_SHA256), new Uint8Array([0x05, 0x00]));
+
+      const csrDer = seq(cri, sigAlgOid, bitStr(derSig));
+      document.getElementById('csrOut').value = toPem('CERTIFICATE REQUEST', csrDer);
+
+      if (isExtractable) {
+        const pkcs8 = new Uint8Array(await crypto.subtle.exportKey('pkcs8', keyPair.privateKey));
+        document.getElementById('keyOut').value = toPem('PRIVATE KEY', pkcs8);
+      } else {
+        document.getElementById('keyOut').value = '[SEALED IN BROWSER CRYPTOKEY HANDLE — NON-EXTRACTABLE]\nPrivate key bytes cannot be exported by JavaScript.';
+      }
+    };
+
+    document.getElementById('copyCsrBtn').onclick = () => navigator.clipboard.writeText(document.getElementById('csrOut').value);
+    document.getElementById('copyKeyBtn').onclick = () => navigator.clipboard.writeText(document.getElementById('keyOut').value);
+  </script>
+</body>
+</html>
