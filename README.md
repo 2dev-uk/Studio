@@ -5,4 +5,4 @@ Local-first, vendor-agnostic Markdown workspace with explicit context budgeting,
 - Storage: Local, Google Drive, OneDrive (bring your own Client IDs) plus a built-in cloud simulator.
 - BYOK keys stay in browser storage; configure under Settings.
 - Live: https://2dev-uk.github.io/Studio/
-- Older prototypes: `prototype/`.
+- Older prototypes: `prototype/` (linked from Settings → Prototypes).
