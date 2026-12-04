@@ -2,6 +2,7 @@
 // the ConnectorManager is the only way features reach a driver and enforces connected + enabled + granted.
 import { cleanKey, DEFAULT_GEMINI_MODEL } from './model-adapter.js';
 import { signV4 } from './sigv4.js';
+import { isChatModel } from './models.js';
 
 export class ConnectorError extends Error {
   constructor(code, message, extra = {}) { super(message); this.code = code; Object.assign(this, extra); }
@@ -49,7 +50,7 @@ class GeminiDriver extends Driver {
   async run(cap, a = {}) {
     if (cap === 'models') {
       const { data } = await http(this.ctx, 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: this.h });
-      return (data.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace(/^models\//, ''));
+      return (data.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace(/^models\//, '')).filter(id => isChatModel('gemini', id));
     }
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(a.model || DEFAULT_GEMINI_MODEL)}:generateContent`;
     if (cap === 'transcribe') {
@@ -57,6 +58,8 @@ class GeminiDriver extends Driver {
       return textOf(data.candidates?.[0]?.content?.parts || []).trim();
     }
     const body = { contents: a.contents };
+    const gc = {}; if (a.temperature != null) gc.temperature = a.temperature; if (a.maxTokens) gc.maxOutputTokens = a.maxTokens;
+    if (Object.keys(gc).length) body.generationConfig = gc;
     if (a.system) body.systemInstruction = { parts: [{ text: a.system }] };
     const r = await http(this.ctx, url, { method: 'POST', headers: this.h, body, signal: a.signal });
     const u = r.data.usageMetadata || {};
@@ -75,9 +78,15 @@ class OpenAIDriver extends Driver {
   static capabilities = [{ id: 'chat', label: 'Chat completions' }, { id: 'models', label: 'List models' }];
   get base() { return (this.c.baseUrl || 'https://api.openai.com/v1').replace(/\/$/, ''); }
   get h() { const k = cleanKey(this.c.apiKey); return k ? { Authorization: `Bearer ${k}` } : {}; }
+  #body(a, messages) {
+    const b = { model: a.model || 'gpt-4o-mini', messages };
+    if (a.temperature != null) b.temperature = a.temperature;
+    if (a.maxTokens) b[/api\.openai\.com/.test(this.base) ? 'max_completion_tokens' : 'max_tokens'] = a.maxTokens;
+    return b;
+  }
   async inspect() { const m = await this.run('models'); return { identity: `${m.length} models available`, scopes: null }; }
   async run(cap, a = {}) {
-    if (cap === 'models') return ((await http(this.ctx, `${this.base}/models`, { headers: this.h })).data.data || []).map(m => m.id);
+    if (cap === 'models') return ((await http(this.ctx, `${this.base}/models`, { headers: this.h })).data.data || []).map(m => m.id).filter(id => !/api\.openai\.com/.test(this.base) || isChatModel('openai', id));
     const messages = [];
     if (a.system) messages.push({ role: 'system', content: a.system });
     for (const m of a.contents) {
@@ -86,7 +95,7 @@ class OpenAIDriver extends Driver {
         ? m.parts.map(p => p.inlineData ? { type: 'image_url', image_url: { url: `data:${p.inlineData.mimeType};base64,${p.inlineData.data}` } } : { type: 'text', text: p.text })
         : textOf(m.parts) });
     }
-    const r = await http(this.ctx, `${this.base}/chat/completions`, { method: 'POST', headers: this.h, body: { model: a.model || 'gpt-4o-mini', messages }, signal: a.signal });
+    const r = await http(this.ctx, `${this.base}/chat/completions`, { method: 'POST', headers: this.h, body: this.#body(a, messages), signal: a.signal });
     const u = r.data.usage || {};
     return { text: r.data.choices?.[0]?.message?.content || '(Model returned an empty response)', usage: usageOf(u.prompt_tokens, u.completion_tokens), ...pick(r) };
   }
@@ -103,7 +112,7 @@ class AnthropicDriver extends Driver {
     if (cap === 'models') return ((await http(this.ctx, 'https://api.anthropic.com/v1/models?limit=100', { headers: this.h })).data.data || []).map(m => m.id);
     const messages = a.contents.map(m => ({ role: m.role === 'model' ? 'assistant' : 'user', content: m.parts.map(p => p.inlineData
       ? { type: 'image', source: { type: 'base64', media_type: p.inlineData.mimeType, data: p.inlineData.data } } : { type: 'text', text: p.text }) }));
-    const r = await http(this.ctx, 'https://api.anthropic.com/v1/messages', { method: 'POST', headers: this.h, body: { model: a.model || 'claude-sonnet-4-5', max_tokens: 4096, system: a.system, messages }, signal: a.signal });
+    const r = await http(this.ctx, 'https://api.anthropic.com/v1/messages', { method: 'POST', headers: this.h, body: { model: a.model || 'claude-sonnet-4-5', max_tokens: a.maxTokens || 4096, system: a.system, messages, ...(a.temperature != null ? { temperature: a.temperature } : {}) }, signal: a.signal });
     const u = r.data.usage || {};
     return { text: (r.data.content || []).map(p => p.text || '').join('') || '(Model returned an empty response)', usage: usageOf(u.input_tokens, u.output_tokens), ...pick(r) };
   }
