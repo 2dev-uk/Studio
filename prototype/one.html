@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>2Dev Proto 01 · Secure BYOK Gemini Handshake</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #121826;
+      --panel-2: #182133;
+      --border: #26324a;
+      --text: #e6edf7;
+      --muted: #8b9bb4;
+      --accent: #38bdf8;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --err: #f87171;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      display: flex;
+      flex-direction: column;
+      padding: env(safe-area-inset-top) 12px env(safe-area-inset-bottom);
+    }
+    .wrap {
+      max-width: 780px;
+      width: 100%;
+      margin: 12px auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14px; }
+    .badge {
+      background: rgba(56,189,248,.15);
+      color: var(--accent);
+      border: 1px solid rgba(56,189,248,.35);
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 6px;
+    }
+    .status-pill {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .status-pill.ready { color: var(--ok); border-color: rgba(52,211,153,.4); }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 12px;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-family: var(--mono);
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    @media (max-width: 600px) { .grid-2 { grid-template-columns: 1fr; } }
+    input, select, button {
+      font-family: inherit;
+      font-size: 13px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 8px 10px;
+    }
+    input:focus, select:focus { outline: 1px solid var(--accent); border-color: var(--accent); }
+    button { cursor: pointer; font-weight: 600; transition: .15s; }
+    button.primary { background: var(--accent); color: #04101c; border-color: var(--accent); }
+    button.primary:hover { filter: brightness(1.08); }
+    button.ghost:hover { border-color: var(--accent); }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .row > input { flex: 1; min-width: 180px; }
+    .chat-log {
+      flex: 1;
+      min-height: 240px;
+      max-height: 46dvh;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 4px 2px;
+    }
+    .msg {
+      max-width: 88%;
+      padding: 10px 12px;
+      border-radius: 12px;
+      font-size: 14px;
+      line-height: 1.5;
+      border: 1px solid var(--border);
+    }
+    .msg.user { align-self: flex-end; background: #16263d; border-color: #284268; }
+    .msg.model { align-self: flex-start; background: var(--panel-2); }
+    .msg.err { align-self: stretch; max-width: 100%; background: rgba(248,113,113,.1); border-color: rgba(248,113,113,.4); color: #fecaca; }
+    .meta { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 6px; }
+    .md h1, .md h2, .md h3 { margin: 6px 0 4px; font-size: 15px; color: var(--accent); }
+    .md p { margin: 4px 0; }
+    .md ul, .md ol { margin: 4px 0; padding-left: 20px; }
+    .md pre {
+      background: #080b11;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    .md code { font-family: var(--mono); background: rgba(255,255,255,.07); padding: 1px 4px; border-radius: 4px; }
+    .md blockquote { margin: 6px 0; padding-left: 10px; border-left: 3px solid var(--accent); color: var(--muted); }
+    .telemetry {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    @media (max-width: 600px) { .telemetry { grid-template-columns: repeat(2, 1fr); } }
+    .stat { background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
+    .stat span { display: block; font-size: 10px; color: var(--muted); }
+    pre.raw {
+      margin: 8px 0 0;
+      max-height: 160px;
+      overflow: auto;
+      background: #080b11;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: #a5b4fc;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand"><span class="badge">01</span> 2Dev Proto 01 // Secure BYOK Handshake</div>
+      <div id="vaultStatus" class="status-pill">Locked (No Key)</div>
+    </header>
+
+    <!-- SECTION 1: CLIENT-SIDE BYOK VAULT -->
+    <section class="card">
+      <h2>1. Client-Side BYOK Vault (Zero Server Storage)</h2>
+      <div class="row" style="margin-bottom:8px;">
+        <input id="apiKeyInput" type="password" placeholder="Paste Google AI Studio API key (AIza...)" autocomplete="off" />
+        <select id="storageScope">
+          <option value="session">Session Only (Tab Close Wipes)</option>
+          <option value="local">Local Device (localStorage)</option>
+        </select>
+        <button class="primary" id="lockKeyBtn">Lock Key</button>
+        <button class="ghost" id="wipeKeyBtn">Wipe</button>
+      </div>
+      <div class="grid-2">
+        <select id="modelSelect">
+          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Fast / Low Cost)</option>
+          <option value="gemini-3.8-flash">gemini-3.8-flash (Balanced Reasoning)</option>
+          <option value="custom">Custom Model ID...</option>
+        </select>
+        <input id="customModelInput" type="text" placeholder="Custom model ID (if selected)" disabled />
+      </div>
+    </section>
+
+    <!-- SECTION 2: CHAT & CONTEXT CONTROLS -->
+    <section class="card" style="display:flex;flex-direction:column;gap:10px;flex:1;">
+      <div class="row" style="justify-content:space-between;">
+        <h2 style="margin:0;">2. Live REST Handshake</h2>
+        <div class="row">
+          <button class="ghost" id="ctxToggleBtn">Ctx: Stateless (1 Turn)</button>
+          <button class="ghost" id="clearChatBtn">Clear</button>
+        </div>
+      </div>
+
+      <div id="chatLog" class="chat-log"></div>
+
+      <div class="row">
+        <button class="ghost" data-ping="Hi">Say Hi</button>
+        <button class="ghost" data-ping="Give me a 3-bullet summary of why local-first software beats SaaS lock-in.">Test Markdown</button>
+      </div>
+
+      <div class="row">
+        <input id="promptInput" type="text" placeholder="Type message to Gemini..." />
+        <button class="primary" id="sendBtn">Send &rarr;</button>
+      </div>
+    </section>
+
+    <!-- SECTION 3: TELEMETRY & RAW INSPECTOR -->
+    <details class="card" open>
+      <summary style="cursor:pointer;font-family:var(--mono);font-size:12px;color:var(--muted);">3. TELEMETRY &amp; RAW PAYLOAD INSPECTOR</summary>
+      <div class="telemetry" style="margin-top:10px;">
+        <div class="stat"><span>HTTP STATUS</span><strong id="statHttp">--</strong></div>
+        <div class="stat"><span>LATENCY</span><strong id="statLatency">-- ms</strong></div>
+        <div class="stat"><span>PAYLOAD SIZE</span><strong id="statBytes">-- KB</strong></div>
+        <div class="stat"><span>TOKENS (IN/OUT)</span><strong id="statTokens">--</strong></div>
+      </div>
+      <pre id="rawJson" class="raw">// Raw Gemini API response will appear here...</pre>
+    </details>
+  </div>
+
+  <script>
+    // === SECTION 1: STATE & KEY VAULT ===
+    const VAULT_KEY = '2dev_proto01_byok';
+    let runtimeKey = '';
+    let rollingMode = false;
+    let history = []; // { role: 'user'|'model', parts: [{ text }] }
+
+    const $ = (id) => document.getElementById(id);
+
+    function loadSavedKey() {
+      const s = sessionStorage.getItem(VAULT_KEY) || localStorage.getItem(VAULT_KEY);
+      if (s) {
+        runtimeKey = s;
+        $('apiKeyInput').value = '••••••••••••••••••••';
+        updateVaultBadge(true);
+      }
+    }
+
+    function updateVaultBadge(ready) {
+      const pill = $('vaultStatus');
+      pill.textContent = ready ? 'Ready (Key in Memory)' : 'Locked (No Key)';
+      pill.classList.toggle('ready', ready);
+    }
+
+    $('lockKeyBtn').onclick = () => {
+      const val = $('apiKeyInput').value.trim();
+      if (!val || val.startsWith('••')) return;
+      runtimeKey = val;
+      sessionStorage.removeItem(VAULT_KEY);
+      localStorage.removeItem(VAULT_KEY);
+      if ($('storageScope').value === 'session') sessionStorage.setItem(VAULT_KEY, val);
+      else localStorage.setItem(VAULT_KEY, val);
+      $('apiKeyInput').value = '••••••••••••••••••••';
+      updateVaultBadge(true);
+    };
+
+    $('wipeKeyBtn').onclick = () => {
+      runtimeKey = '';
+      sessionStorage.removeItem(VAULT_KEY);
+      localStorage.removeItem(VAULT_KEY);
+      $('apiKeyInput').value = '';
+      updateVaultBadge(false);
+    };
+
+    $('modelSelect').onchange = (e) => {
+      $('customModelInput').disabled = e.target.value !== 'custom';
+    };
+
+    $('ctxToggleBtn').onclick = () => {
+      rollingMode = !rollingMode;
+      $('ctxToggleBtn').textContent = rollingMode ? 'Ctx: Rolling (6 Turns)' : 'Ctx: Stateless (1 Turn)';
+    };
+
+    $('clearChatBtn').onclick = () => {
+      history = [];
+      $('chatLog').innerHTML = '';
+    };
+
+    // === SECTION 2: XSS-SAFE MARKDOWN RENDERER ===
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, (m) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    function renderMarkdownSafe(md) {
+      const blocks = [];
+      let text = escapeHtml(md).replace(/```([\s\S]*?)```/g, (_, code) => {
+        blocks.push(`<pre><code>${code.trim()}</code></pre>`);
+        return `@@BLOCK_${blocks.length - 1}@@`;
+      });
+      text = text
+        .replace(/^### (.*)$/gm, '<h3>$1</h3>')
+        .replace(/^## (.*)$/gm, '<h2>$1</h2>')
+        .replace(/^# (.*)$/gm, '<h1>$1</h1>')
+        .replace(/^&gt; (.*)$/gm, '<blockquote>$1</blockquote>')
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*(.+?)\*/g, '<em>$1</em>')
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/^\* (.*)$/gm, '<li>$1</li>')
+        .replace(/(<li>.*<\/li>\n?)+/g, (m) => `<ul>${m}</ul>`)
+        .replace(/\n{2,}/g, '</p><p>')
+        .replace(/\n/g, '<br>');
+      text = `<p>${text}</p>`.replace(/<p><\/p>/g, '');
+      return text.replace(/@@BLOCK_(\d+)@@/g, (_, i) => blocks[Number(i)]);
+    }
+
+    function appendBubble(role, text, isHtml = false) {
+      const div = document.createElement('div');
+      div.className = `msg ${role}`;
+      div.innerHTML = isHtml ? `<div class="md">${renderMarkdownSafe(text)}</div>` : escapeHtml(text);
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = `${role.toUpperCase()} · ${new Date().toLocaleTimeString()}`;
+      div.appendChild(meta);
+      $('chatLog').appendChild(div);
+      $('chatLog').scrollTop = $('chatLog').scrollHeight;
+    }
+
+    // === SECTION 3: GEMINI REST CALL ===
+    async function sendMessage(text) {
+      const clean = text.trim();
+      if (!clean) return;
+      if (!runtimeKey) {
+        appendBubble('err', 'Vault locked: paste and lock your Google AI Studio API key first.');
+        return;
+      }
+
+      const modelId = $('modelSelect').value === 'custom'
+        ? $('customModelInput').value.trim()
+        : $('modelSelect').value;
+
+      appendBubble('user', clean, false);
+      $('promptInput').value = '';
+
+      const turn = { role: 'user', parts: [{ text: clean }] };
+      const windowTurns = rollingMode ? [...history.slice(-5), turn] : [turn];
+
+      const payload = {
+        systemInstruction: {
+          parts: [{ text: 'You are a concise, technical engineering collaborator inside 2Dev Harness. Use clean Markdown.' }]
+        },
+        contents: windowTurns
+      };
+
+      const bodyStr = JSON.stringify(payload);
+      $('statBytes').textContent = `${(new TextEncoder().encode(bodyStr).length / 1024).toFixed(2)} KB`;
+
+      const t0 = performance.now();
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': runtimeKey
+            },
+            body: bodyStr
+          }
+        );
+        const ms = Math.round(performance.now() - t0);
+        const data = await res.json();
+
+        $('statHttp').textContent = `${res.status} ${res.ok ? 'OK' : 'ERR'}`;
+        $('statLatency').textContent = `${ms} ms`;
+        $('rawJson').textContent = JSON.stringify(data, null, 2);
+
+        if (!res.ok) {
+          appendBubble('err', `API Error (${res.status}): ${data.error?.message || 'Request failed'}`);
+          return;
+        }
+
+        const reply = data.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || '(Empty response)';
+        const usage = data.usageMetadata;
+        if (usage) {
+          $('statTokens').textContent = `${usage.promptTokenCount || 0} / ${usage.candidatesTokenCount || 0}`;
+        }
+
+        history.push(turn, { role: 'model', parts: [{ text: reply }] });
+        appendBubble('model', reply, true);
+      } catch (err) {
+        $('statHttp').textContent = 'NET ERR';
+        appendBubble('err', `Network error: ${err.message}`);
+      }
+    }
+
+    $('sendBtn').onclick = () => sendMessage($('promptInput').value);
+    $('promptInput').onkeydown = (e) => { if (e.key === 'Enter') sendMessage($('promptInput').value); };
+    document.querySelectorAll('[data-ping]').forEach(btn => {
+      btn.onclick = () => sendMessage(btn.dataset.ping);
+    });
+
+    loadSavedKey();
+  </script>
+</body>
+</html>
