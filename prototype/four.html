@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>2Dev Proto 04 · Context & Storage Guard</title>
+<style>
+:root{--bg:#090d14;--panel:#121826;--panel2:#182133;--border:#26324a;--text:#e6edf7;--muted:#8b9bb4;--accent:#38bdf8;--ok:#34d399;--warn:#fbbf24;--err:#f87171;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--sans:system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box}body{margin:0;height:100dvh;background:var(--bg);color:var(--text);font-family:var(--sans);overflow:hidden}.app{height:100%;display:grid;grid-template-rows:auto 1fr;padding:env(safe-area-inset-top) 10px env(safe-area-inset-bottom)}header{height:52px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;background:var(--panel);border:1px solid var(--border);border-radius:12px}.brand{font-weight:750;font-size:14px}.badge{display:inline-block;margin-right:8px;padding:2px 7px;border-radius:6px;border:1px solid rgba(251,191,36,.35);background:rgba(251,191,36,.12);color:var(--warn);font-family:var(--mono);font-size:11px}.status{color:var(--ok);font-family:var(--mono);font-size:11px}.panes{min-height:0;display:grid;grid-template-columns:240px minmax(300px,1fr) 310px;gap:8px;padding-top:8px}.pane{min-height:0;background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:10px;overflow:auto}.pane h2,.pane h3{margin:0 0 8px;color:var(--muted);font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.06em}.card{background:var(--panel2);border:1px solid var(--border);border-radius:9px;padding:9px;margin-bottom:8px}input,select,button,textarea{font:inherit;font-size:12px;border:1px solid var(--border);border-radius:8px;background:var(--panel2);color:var(--text);padding:7px 8px}button{cursor:pointer;font-weight:700}button.primary{background:var(--accent);border-color:var(--accent);color:#06111c}button.ok{background:var(--ok);border-color:var(--ok);color:#06180f}button.danger{background:rgba(248,113,113,.14);border-color:rgba(248,113,113,.45);color:#fecaca}button.ghost:hover,button:not(.primary):not(.ok):not(.danger):hover{border-color:var(--accent)}.row{display:flex;gap:7px;align-items:center;flex-wrap:wrap}.row>*{min-width:0}.full{width:100%}.muted{color:var(--muted);font-size:11px}.mono{font-family:var(--mono)}.source-item{padding:8px;border:1px solid var(--border);border-radius8px;margin:5px 0;background:#101623}.source-item.active{border-color:var(--accent);box-shadow:inset 3px 0 var(--accent)}.source-item strong{display:block;font-size:12px}.source-item span{display:block;color:var(--muted);font-family:var(--mono);font-size:10px;margin-top:3px}.editor{height:100%;display:flex;flex-direction:column}.editor-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}.editor-head strong{font-size:13px}.textarea-wrap{position:relative;flex:1;min-height:0}.textarea-wrap textarea{width:100%;height:100%;resize:none;border-radius:10px;font-family:var(--mono);line-height:1.6;padding:12px;font-size:13px}.footerbar{position:sticky;bottom:-10px;margin-top:8px;padding:8px;background:var(--panel);border:1px solid var(--border);border-radius:10px}.gauge-track{height:18px;width:100%;display:flex;overflow:hidden;border:1px solid var(--border);border-radius:999px;background:#080b11}.gauge-pin{height:100%;background:var(--accent)}.gauge-turn{height:100%;background:#a78bfa}.gauge-free{height:100%;background:#26324a}.gauge-labels{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:6px}.turn{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--border);font-size:11px}.turn:first-of-type{border-top:0}.turn code{color:#c4b5fd}.history{max-height:96px;overflow:auto}.diff-modal{width:min(980px,calc(100vw - 28px));max-height:calc(100dvh - 28px);border:1px solid var(--border);border-radius:14px;padding:0;background:var(--panel);color:var(--text)}.diff-modal::backdrop{background:rgba(0,0,0,.72);backdrop-filter:blur(4px)}.modal-head{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-bottom:1px solid var(--border)}.modal-head strong{color:var(--warn)}.modal-body{padding:12px}.diff-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.diff-col{min-width:0}.diff-col h3{margin:0 0 6px;font-family:var(--mono);font-size:11px;color:var(--muted)}pre.diff{margin:0;height:260px;overflow:auto;white-space:pre-wrap;word-break:break-word;background:#080b11;border:1px solid var(--border);border-radius:8px;padding:10px;font-family:var(--mono);font-size:11px}.before{color:#fecaca}.after{color:#bbf7d0}.modal-actions{display:flex;justify-content:flex-end;gap:8px;padding:12px 14px;border-top:1px solid var(--border)}.toast{position:fixed;right:16px;bottom:16px;padding:10px 12px;border:1px solid var(--border);border-radius:9px;background:#101623;font-family:var(--mono);font-size:11px;box-shadow:0 12px 30px rgba(0,0,0,.35);display:none}.toast.show{display:block}.etag{font-family:var(--mono);color:var(--ok)}.drift{background:rgba(251,191,36,.18);border-bottom:2px solid var(--warn)}
+@media(max-width:900px){body{overflow:auto}.app{height:auto;min-height:100dvh}.panes{grid-template-columns:1fr}.pane{max-height:none}.editor{height:58dvh}.diff-grid{grid-template-columns:1fr}.diff-modal{width:calc(100vw - 16px)}}
+</style>
+</head>
+<body>
+<div class="app">
+<header><div class="brand"><span class="badge">04</span>2Dev Lineage Studio <span class="muted">// Context &amp; Storage Guard</span></div><div class="status" id="globalStatus">LOCAL · CAS READY</div></header>
+<main class="panes">
+<aside class="pane">
+<h2>Source Vault</h2>
+<div class="card">
+<h3>Storage Driver</h3>
+<select id="driverSelect" class="full">
+<option value="local">Local OPFS / Simulator</option><option value="google">Google Drive · Cloud Simulator</option><option value="onedrive">OneDrive Graph · Cloud Simulator</option>
+</select>
+<div id="cloudConfig" style="display:none;margin-top8px">
+<label class="muted">Client ID</label><input id="clientId" class="full" placeholder="OAuth Client ID" autocomplete="off" style="margin-top:4px">
+<div class="row" style="margin-top:6px"><button id="connectBtn" class="full">Connect</button></div>
+</div>
+</div>
+<h2>0x Canonical Roots</h2>
+<div id="sourceList"></div>
+<div class="card"><button id="newBranchBtn" class="full">+ Create Rehash Branch</button></div>
+</aside>
+
+<section class="pane editor">
+<div class="editor-head"><div><span class="muted">CANVAS</span><br><strong id="docTitle">Why AI Interfaces Feel Like Half-Built Aircraft</strong></div><div class="row"><span class="etag" id="etagBadge">etag: 0x1</span><button id="aiWriteBtn" class="primary">AI Write / CAS</button></div></div>
+<div class="textarea-wrap"><textarea id="editor" spellcheck="true"></textarea></div>
+<div class="footerbar"><div class="row" style="justify-content:space-between"><span class="muted">Voice input</span><button id="voiceBtn">🎙 Dictate</button></div></div>
+</section>
+
+<aside class="pane">
+<h2>Context Window</h2>
+<div class="card">
+<div class="row" style="justify-content:space-between"><strong class="mono" id="tokenTotal">640 / 32,768</strong><select id="windowSelect"><option value="32768">32k</option><option value="131072">128k</option><option value="1048576">1M</option></select></div>
+<div class="gauge-track" style="margin-top8px"><div id="gaugePin" class="gauge-pin"></div><div id="gaugeTurn" class="gauge-turn"></div><div id="gaugeFree" class="gauge-free"></div></div>
+<div class="gauge-labels"><span>Pinned <b id="pinCount">640</b></span><span>Rolling <b id="turnCount">0</b></span><span id="freeCount">Free 32,128</span></div>
+<div class="row" style="margin-top:8px"><button id="pruneBtn">Prune Turns</button><button id="reanchorBtn">Re-Anchor 0x</button></div>
+</div>
+<h3>Rolling Turns</h3><div class="card history" id="turnList"></div>
+<h3>2DevEnvelope v1</h3><div class="card"><pre class="mono" id="envelopeView" style="font-size10px;margin0;white-space:pre-wrap"></pre></div>
+<h3>CAS &amp; Remote Test</h3><div class="card"><div class="row"><button id="remoteEditBtn" class="danger">Simulate Remote Cloud Edit</button><button id="restoreEditBtn">Restore Remote</button></div><div class="muted" style="margin-top:6px" id="remoteStatus">Remote ETag: 0x1 · in sync</div></div>
+</aside>
+</main>
+</div>
+
+<dialog id="conflictModal" class="diff-modal">
+<div class="modal-head"><strong>412 Precondition Failed · CAS Conflict</strong><span class="muted" id="conflictProvider">Google Cloud Simulator</span></div>
+<div class="modal-body"><p class="muted" id="conflictCopy">The remote file changed after this editor opened. Review before approving a write.</p><div class="diff-grid"><div class="diff-col"><h3>BEFORE · REMOTE / CANONICAL</h3><pre id="beforeDiff" class="diff before"></pre></div><div class="diff-col"><h3>AFTER · YOUR AI SYNTHESIS</h3><pre id="afterDiff" class="diff after"></pre></div></div></div>
+<div class="modal-actions"><button id="cancelModal">Cancel</button><button id="branchModal" class="ok">Save as New Branch (+1x)</button><button id="forceModal" class="danger">Force CAS Overwrite</button></div>
+</dialog>
+<div id="toast" class="toast"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+let windowLimit=32768,pinned=640,turns=[
+{text:'System request: preserve canonical provenance',tokens:180},
+{text:'Author: make the draft more precise',tokens:420},
+{text:'Model: proposed interface revision',tokens:760},
+{text:'Author: retain the 0x framing',tokens:260}
+];
+let current={id:'urn:2dev:artefact:v04-theme-ai-ux',title:'Why AI Interfaces Feel Like Half-Built Aircraft',rehashDepth:0,parentId:null,driver:'local',etag:'0x1',body:''};
+let remote={etag:'0x1',body:''};
+let localETag=1,remoteETag=1,remoteRevision=true;
+const canonical=`# Why AI Interfaces Feel Like Half-Built Aircraft
+
+AI interfaces often feel like half-built aircraft: visually impressive, but with controls disconnected from state. A harness should expose context, provenance, and write consequences instead of hiding them.
+
+## Canonical premise
+
+The model is stateless. The author owns the context, the data, and the branch history. Every synthesis must preserve the 0x root while allowing safe downstream rehashing.
+
+## Requirements
+
+- Never hide token truncation
+- Never overwrite without CAS verification
+- Keep artefacts portable across providers
+- Make cloud writes reversible and human-approved`;
+current.body=canonical;remote.body=canonical;$('editor').value=canonical;
+
+function estimateTokens(s){return Math.max(1,Math.ceil(s.trim().split(/\s+/).length*1.35))}
+function esc(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt','>':'&gt','"':'&quot;',"'":'&#39;'}[c]))}
+function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove('show'),2600)}
+
+function renderGauge(){const rolling=turns.reduce((n,t)=>n+t.tokens,0);const total=pinned+rolling;const pinPct=Math.min(100,pinned/windowLimit*100);const turnPct=Math.min(100- pinPct,rolling/windowLimit*100);const freePct=Math.max(0,100-pinPct-turnPct);$('gaugePin').style.width=pinPct+'%';$('gaugeTurn').style.width=turnPct+'%';$('gaugeFree').style.width=freePct+'%';$('pinCount').textContent=pinned.toLocaleString();$('turnCount').textContent=rolling.toLocaleString();$('tokenTotal').textContent=`${total.toLocaleString()} / ${windowLimit.toLocaleString()}`;$('freeCount').textContent=`Free ${(Math.max(0,windowLimit-total)).toLocaleString()}`;renderTurns();renderEnvelope()}
+function renderTurns(){ $('turnList').innerHTML=turns.length?turns.map((t,i)=>`<div class="turn"><span>${esc(t.text.slice(0,44))}</span><code>${t.tokens}t</code></div>`).join(''):'<div class="muted">Rolling buffer pruned</div>' }
+function renderEnvelope(){const e={"@context":"https://2dev.uk/ns/lineage/v1",id:current.id,title:current.title,lineage:{canonicalRootId:'urn:2dev:artefact:v04-theme-ai-ux',parentId:current.parentId,rehashDepth:current.rehashDepth,contentSha256:'<sha256-hex>'},storageSync:{driver:$('driverSelect').value,remoteFileId:'demo-file-04',remoteETag:remote.etag,writeMode:current.rehashDepth?'create-branch':'cas-overwrite',lastSyncedAt:new Date().toISOString()},contextBudget:{pinInContext:true,estimatedTokens:pinned+turns.reduce((n,t)=>n+t.tokens,0)},bodyMarkdown:current.body};$('envelopeView').textContent=JSON.stringify(e,null,2).slice(0,1400)+'\n…'}
+function renderSources(){const branches=current.rehashDepth?[0,1,2,3].filter(n=>n<=current.rehashDepth):[0];$('sourceList').innerHTML=branches.map(d=>`<div class="source-item ${d===current.rehashDepth?'active':''}"><strong>${d===0?'0x Canonical':'+'+d+'x Branch'}</strong><span>${d===0?'root · never evicted':'rehashDepth '+d+' · review drift'}</span></div>`).join('')}
+
+$('windowSelect').onchange=e=>{windowLimit=Number(e.target.value);renderGauge()};
+$('pruneBtn').onclick=()=>{turns=[];toast('Rolling conversation buffer pruned');renderGauge()};
+$('reanchorBtn').onclick=()=>{pinned+=estimateTokens(current.body);turns=[];toast('Canonical document re-anchored to pinned context');renderGauge()};
+$('driverSelect').onchange=e=>{const v=e.target.value;$('cloudConfig').style.display=v==='local'?'none':'block';$('globalStatus').textContent=(v==='google'?'GOOGLE DRIVE':v==='onedrive'?'ONEDrive': 'LOCAL')+' · CAS READY';renderEnvelope()};
+$('connectBtn').onclick=()=>{const id=$('clientId').value.trim();if(!id){toast('Enter a Client ID for live provider authentication');return}toast('OAuth Client ID saved; provider flow is enabled for authorized origin')};
+
+function generateSynthesis(){const original=$('editor').value;return original.replace('AI interfaces often feel like half-built aircraft:', 'AI interfaces should feel like instrumented aircraft:').replace('A harness should expose context, provenance, and write consequences instead of hiding them.','A harness exposes context, provenance, and write consequences by design, then requires a human approval gate before any cloud mutation.')} 
+
+$('aiWriteBtn').onclick=()=>{const proposed=generateSynthesis();if($('driverSelect').value==='local'&&remoteETag===localETag){applyWrite(proposed,false);return}if(remote.etag!==current.etag){openConflict(proposed);return}applyWrite(proposed,false)};
+function openConflict(proposed){$('beforeDiff').textContent=remote.body;$('afterDiff').textContent=proposed;$('conflictProvider').textContent=$('driverSelect').value==='google'?'Google Drive revision conflict':$('driverSelect').value==='onedrive'?'OneDrive If-Match / 412 conflict':'Local snapshot conflict';$('conflictModal').showModal();$('branchModal').onclick=()=>{saveBranch(proposed);$('conflictModal').close()};$('forceModal').onclick=()=>{applyWrite(proposed,true);$('conflictModal').close()};}
+function applyWrite(body,forced){$('editor').value=body;current.body=body;localETag++;remoteETag=localETag;remoteETag=Number(remoteETag);remote.etag='0x'+localETag;current.etag=remote.etag;$('etagBadge').textContent='etag: '+remote.etag;remote.body=body;$('remoteStatus').textContent=`Remote ETag: ${remote.etag} · ${forced?'force CAS overwrite complete':'direct CAS write complete'}`;turns.push({text:'Model: CAS write proposal applied',tokens:estimateTokens(body)});toast(forced?'CAS overwrite approved':'Synthesis applied');renderGauge();renderSources()}
+function saveBranch(body){const next=current.rehashDepth+1;$('editor').value=body;current={...current,rehashDepth:next,parentId:current.id,id:current.id+'-rehash-'+next,body};$('etagBadge').textContent='etag: 0x'+(next+1);$('docTitle').textContent=current.title+' · +'+next+'x branch';$('remoteStatus').textContent=`Remote ETag: ${remote.etag} · new branch +${next}x created`;remoteRevisionsKeepForever();turns.push({text:'Model: branch synthesis created',tokens:estimateTokens(body)});toast(`Branch +${next}x created · canonical root unchanged`);renderGauge();renderSources();renderEnvelope()}
+function remoteRevisionsKeepForever(){if($('driverSelect').value==='google')remoteRevision=true}
+
+$('cancelModal').onclick=()=>$('conflictModal').close();
+$('remoteEditBtn').onclick=()=>{remoteETag++;remote.etag='0x'+remoteETag;remote.body=remote.body.replace('The model is stateless.', 'The model is stateless.\n\n[A REMOTE EDIT WAS ADDED]\nA collaborator changed this canonical context independently. Review is required.');$('etagBadge').textContent='etag: '+current.etag;$('remoteStatus').textContent=`Remote ETag: ${remote.etag} · changed remotely (expected ${current.etag})`;toast('Remote cloud edit simulated');renderEnvelope()};
+$('restoreEditBtn').onclick=()=>{remoteETag=1;remote.etag='0x1';remote.body=canonical;current.etag='0x1';$('etagBadge').textContent='etag: 0x1';$('remoteStatus').textContent='Remote ETag: 0x1 · in sync';toast('Remote state restored');renderEnvelope()};
+
+$('newBranchBtn').onclick=()=>saveBranch(generateSynthesis());
+$('editor').oninput=e=>{current.body=e.target.value;renderEnvelope()};
+
+$('voiceBtn').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){toast('SpeechRecognition unavailable in this browser');return}const r=new SR;r.continuous=false;r.lang='en-GB';r.onresult=e=>{const text=e.results[0][0].transcript;$('editor').setRangeText(text+' ',$('editor').selectionStart,$('editor').selectionEnd,'end');current.body=$('editor').value;turns.push({text:'Voice: '+text,tokens:estimateTokens(text)});renderGauge();toast('Dictation inserted')};r.onerror=e=>toast('Voice error: '+e.error);r.start();};
+
+renderGauge();renderSources();renderEnvelope();
+</script>
+</body>
+</html>
