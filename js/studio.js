@@ -3,6 +3,7 @@ import { SecureVault, MIN_PASSPHRASE } from './securevault.js';
 import { vendorLogo, CATEGORY_ICONS } from './icons.js';
 import { ConnectorManager, CATEGORIES } from './connectors.js';
 import { DEFAULT_GEMINI_MODEL } from './model-adapter.js';
+import { highlight, detectFormat } from './highlight.js';
 import { isChatModel, modelInfo, estimateCost, fmtUsd, fmtTokens, SUGGESTED, PRICING_LINKS } from './models.js';
 
 const $ = (id) => document.getElementById(id);
@@ -32,8 +33,8 @@ const state = {
 const esc = (r) => String(r).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function md(text) {
   const blocks = [];
-  let s = esc(text);
-  s = s.replace(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g, (_, l, c) => { blocks.push(`<pre><code>${c.trim()}</code></pre>`); return `@@B${blocks.length - 1}@@`; });
+  let s = String(text).replace(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g, (_, l, c) => { blocks.push(`<pre><code>${highlight(c.trim(), l)}</code></pre>`); return `@@B${blocks.length - 1}@@`; });
+  s = esc(s);
   s = s.replace(/^### (.+)$/gm, '<h3>$1</h3>').replace(/^## (.+)$/gm, '<h2>$1</h2>').replace(/^# (.+)$/gm, '<h1>$1</h1>');
   s = s.replace(/^&gt; (.+)$/gm, '<blockquote>$1</blockquote>');
   s = s.replace(/^\d+\. (.+)$/gm, '<oli>$1</oli>').replace(/(<oli>.*<\/oli>\n?)+/g, (m) => `<ol>${m.trim().replace(/oli>/g, 'li>')}</ol>`);
@@ -51,7 +52,7 @@ const time = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: 
 function actionsHtml(m) {
   return `<div class="flex flex-wrap gap-1 pt-1">
     <button class="act" data-a="copy">Copy</button>
-    ${m.role === 'model' ? `<button class="act ${m.pinned ? 'on' : ''}" data-a="pin">${m.pinned ? '📌 Pinned' : '📌 Pin'}</button>` : ''}
+    ${m.role === 'model' ? `<button class="act ${m.pinned ? 'on' : ''}" data-a="pin">${m.pinned ? '📄 Single document ✓' : '📄 Single document'}</button>` : ''}
     <button class="act" data-a="export">Export</button>
     <button class="act" data-a="reset" title="End context here and revert files to this point">↺ Reset here</button>
   </div>`;
@@ -63,15 +64,24 @@ function addVersion(m, text, by, prompt) {
   Object.assign(m, { vi: undefined, text, parts: [{ text }], time: time(), by });
 }
 const shownText = (m) => m.pinned ? vers(m)[m.vi ?? vers(m).length - 1].text : m.text;
+// Raw or rendered Markdown, HTML (sandboxed iframe) or a single code block, with syntax colouring in code mode.
+function fileBody(text, code) {
+  if (!text) return '<span class="text-slate-500">Empty: edit it, or ask the AI to write here.</span>';
+  const f = detectFormat(text);
+  if (code) return `<pre class="code-view">${highlight(f.source, f.lang)}</pre>`;
+  if (f.kind === 'html') return `<iframe sandbox="allow-scripts" class="w-full h-96 bg-white rounded-xl border border-slate-700" srcdoc="${esc(f.source)}"></iframe>`;
+  if (f.kind === 'code') return `<pre class="code-view">${highlight(f.source, f.lang)}</pre>`;
+  return `<div class="md-render text-sm text-slate-100">${md(f.source)}</div>`;
+}
 function pinnedHtml(m) {
-  const vs = vers(m), vi = m.vi ?? vs.length - 1, v = vs[vi], latest = vi === vs.length - 1;
+  const vs = vers(m), vi = m.vi ?? vs.length - 1, v = vs[vi], latest = vi === vs.length - 1, fmt = detectFormat(v.text);
   const body = m.editing
     ? `<textarea data-draft class="fld !font-sans !text-sm" rows="10">${esc(m.draft ?? v.text)}</textarea><div class="flex gap-2"><button class="act on" data-a="vsave">Save as new version</button><button class="act" data-a="vcancel">Cancel</button></div>`
     : m.json ? `<pre class="font-mono text-[11px] text-emerald-300 bg-[#05080f] border border-slate-800 rounded-xl p-3 max-h-72 overflow-auto whitespace-pre-wrap">${esc(JSON.stringify({ current: vi + 1, versions: vs.map((x, i) => ({ version: i + 1, ...x })) }, null, 2))}</pre>`
-    : `<div class="md-render text-sm text-slate-100">${v.text ? md(v.text) : '<span class="text-slate-500">Empty: edit it, or ask the AI to write here.</span>'}</div>`;
-  return `<div class="flex flex-wrap items-center gap-1.5"><span class="text-[11px] font-mono text-amber-300">📌 Live box</span>
+    : fileBody(v.text, m.code);
+  return `<div class="flex flex-wrap items-center gap-1.5"><span class="text-[11px] font-mono text-amber-300" title="Single document mode: later chat turns are condensed into this box">📄 Document · ${fmt.kind === 'html' ? 'HTML' : fmt.kind === 'code' ? esc(fmt.lang.toUpperCase()) : 'Markdown'}</span>
       <button class="act" data-a="vback" ${vi > 0 ? '' : 'disabled'} title="Previous version">◀ Back</button><span class="text-[10px] font-mono text-slate-400">v${vi + 1}/${vs.length}</span><button class="act" data-a="vfwd" ${latest ? 'disabled' : ''} title="Next version">▶</button>
-      <div class="flex-1"></div><button class="act ${m.json ? 'on' : ''}" data-a="vjson" title="Show all versions as JSON">{ } JSON</button><button class="act" data-a="vedit">✎ Edit</button></div>
+      <div class="flex-1"></div><button class="act ${m.code ? 'on' : ''}" data-a="vcode" title="Toggle between rendered view and highlighted source">&lt;/&gt; Code</button><button class="act ${m.json ? 'on' : ''}" data-a="vjson" title="Show all versions as JSON">{ } JSON</button><button class="act" data-a="vedit">✎ Edit</button></div>
     ${latest ? '' : `<div class="text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2 py-1 flex items-center gap-2">Viewing an older version <button class="act" data-a="vrestore">↩ Restore as new version</button></div>`}
     ${body}
     <div class="text-[10px] font-mono text-emerald-400/80">${esc((v.by || 'AI').toUpperCase())} · ${v.time}${v.prompt ? ` · “${esc(v.prompt.slice(0, 60))}”` : ''}</div>`;
@@ -103,6 +113,11 @@ function bubbleEl(m) {
     el.innerHTML = `${m.pinned && m.lastPrompt ? `<div class="text-[10px] font-mono text-sky-300/80 truncate">↳ ${esc(m.lastPrompt)}</div>` : ''}
       <div class="md-render text-sm text-slate-100">${md(m.text)}</div>
       <div class="text-[10px] font-mono text-emerald-400/80">${esc((m.by || 'AI').toUpperCase())} · ${m.time}${m.pinned ? ' · live box' : ''}</div>${actionsHtml(m)}`;
+  } else if (m.role === 'pending') {
+    el.className = 'self-start w-full max-w-[94%] bg-[#1e293b] border border-sky-500/40 rounded-2xl rounded-bl-sm px-3.5 py-2.5 space-y-1.5';
+    el.innerHTML = `<div class="flex items-center gap-2 text-xs font-mono text-sky-300"><span class="spin"></span><span>Waiting for ${esc(m.targets)}…</span><span data-elapsed class="text-slate-400">${fmtElapsed(Date.now() - m.started)}</span><div class="flex-1"></div>
+      <button class="act ${m.showInfo ? 'on' : ''}" data-a="pinfo" title="Show the payload that was sent" aria-label="Show sent payload">ⓘ</button><button class="act !text-rose-300" data-a="stop" title="Stop waiting">■ Stop</button></div>
+      ${m.showInfo ? `<pre class="font-mono text-[11px] text-emerald-300 bg-[#05080f] border border-slate-800 rounded-xl p-3 max-h-72 overflow-auto whitespace-pre-wrap">${esc(m.payload)}</pre>` : ''}`;
   } else {
     el.className = 'self-stretch bg-rose-500/15 border border-rose-500/35 rounded-xl px-3.5 py-2.5';
     el.innerHTML = `<div class="text-xs text-rose-200 font-mono">${esc(m.text)}</div><div class="text-[10px] font-mono text-rose-400/80">ERROR · ${m.time}</div>`;
@@ -114,12 +129,22 @@ function renderAll() {
   log.innerHTML = '';
   const visible = state.history.filter((m) => !m.hidden);
   if (!visible.length) {
-    log.innerHTML = '<div class="my-auto text-center p-4 text-xs text-slate-400">Connect an AI key (top right), then say hi. Pin a reply to keep a single live box.</div>';
+    log.innerHTML = '<div class="my-auto text-center p-4 text-xs text-slate-400">Connect an AI key (top right), then say hi. Switch a reply to single document mode (📄) to keep one live document.</div>';
   }
   visible.forEach((m) => log.appendChild(bubbleEl(m)));
   log.scrollTop = log.scrollHeight;
   renderGauge();
 }
+const fmtElapsed = (ms) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+setInterval(() => document.querySelectorAll('[data-elapsed]').forEach((n) => {
+  const m = state.history.find((x) => x.id === +n.closest('[data-id]')?.dataset.id);
+  if (m?.started) n.textContent = fmtElapsed(Date.now() - m.started);
+}), 500);
+// Base64 image data is elided so the payload stays readable.
+const payloadView = (o) => JSON.stringify(o, (k, v) => k === 'data' && typeof v === 'string' && v.length > 80 ? `<${v.length} base64 chars>` : v, 2);
+// Models known to be text-only cannot take images; unknown models are given the benefit of the doubt.
+const canSee = (ai, model) => modelInfo(ai.type, model)?.vision !== false;
+const stripImages = (contents) => contents.map((c) => ({ ...c, parts: c.parts.filter((p) => !p.inlineData) })).filter((c) => c.parts.length);
 function addError(text) { state.history.push({ id: state.nextId++, role: 'error', text, time: time() }); renderAll(); }
 
 /* ---------- Message actions ---------- */
@@ -143,6 +168,9 @@ $('chat-log').addEventListener('click', (e) => {
   else if (btn.dataset.a === 'copyv') { copyText(m.variants[+btn.dataset.vi].text); btn.textContent = 'Copied!'; setTimeout(renderAll, 1000); }
   else if (btn.dataset.a === 'vback') { m.vi = Math.max(0, (m.vi ?? vers(m).length - 1) - 1); renderAll(); }
   else if (btn.dataset.a === 'vfwd') { const n = (m.vi ?? vers(m).length - 1) + 1; m.vi = n >= vers(m).length - 1 ? undefined : n; renderAll(); }
+  else if (btn.dataset.a === 'vcode') { m.code = !m.code; m.json = false; renderAll(); }
+  else if (btn.dataset.a === 'stop') state.abort?.abort();
+  else if (btn.dataset.a === 'pinfo') { m.showInfo = !m.showInfo; renderAll(); }
   else if (btn.dataset.a === 'vjson') { m.json = !m.json; renderAll(); }
   else if (btn.dataset.a === 'vedit') { m.editing = true; m.json = false; m.draft = shownText(m); renderAll(); }
   else if (btn.dataset.a === 'vcancel') { m.editing = false; m.draft = undefined; renderAll(); }
@@ -217,6 +245,7 @@ editor.addEventListener('paste', (e) => {
   const imgs = items.filter((i) => i.type.startsWith('image/'));
   if (imgs.length) {
     e.preventDefault();
+    if (targets().length && !targets().some((t) => canSee(t.ai, t.model))) addError('The selected model is text-only: pasted images will not be sent. Choose a vision model.');
     imgs.forEach((it) => {
       const r = new FileReader();
       r.onload = () => { const img = document.createElement('img'); img.src = r.result; editor.appendChild(img); syncSend(); };
@@ -461,11 +490,18 @@ async function send(rawText) {
   editor.innerHTML = ''; state.files = []; renderTray();
   if (pinned) pinned.lastPrompt = userMsg.text;
   const contents = selectTurns().included.map((m) => ({ role: m.role, parts: m.parts || [{ text: m.text }] }));
+  const hasImg = contents.some((c) => c.parts.some((p) => p.inlineData));
+  const blind = hasImg ? ts.filter((t) => !canSee(t.ai, t.model)) : [];
+  if (blind.length === ts.length) { addError(`Images can't be sent: ${blind.map((t) => t.model || t.ai.name).join(', ')} ${blind.length > 1 ? 'are' : 'is'} text-only. Pick a vision model or remove the image.`); state.history.splice(state.history.indexOf(userMsg), 1); renderAll(); return; }
+  if (blind.length) addError(`Images skipped for text-only model(s): ${blind.map((t) => t.model).join(', ')}.`);
+  const pending = { id: state.nextId++, role: 'pending', started: Date.now(), targets: ts.map((t) => t.model || t.ai.name).join(', '), payload: payloadView({ models: ts.map((t) => t.model), system: systemPrompt(), ...chatSettings(), contents }) };
+  state.history.push(pending);
   renderAll();
 
   state.busy = true; state.abort = new AbortController(); syncSend();
   const run = async ({ ai, model }) => {
-    const r = await mgr.call(ai.id, 'chat', { contents, system: systemPrompt(), model, ...chatSettings(), signal: state.abort.signal });
+    const sent = canSee(ai, model) ? contents : stripImages(contents);
+    const r = await mgr.call(ai.id, 'chat', { contents: sent, system: systemPrompt(), model, ...chatSettings(), signal: state.abort.signal });
     return { r, ai, model };
   };
   try {
@@ -494,7 +530,11 @@ async function send(rawText) {
   } catch (err) {
     if (err.name === 'AbortError') $('st-http').textContent = 'CANCELLED';
     else { telemetry(err); addError(err.code === 'http' ? err.message : `${err.code || 'Network'} failure: ${err.message}`); }
-  } finally { state.busy = false; state.abort = null; syncSend(); }
+  } finally {
+    state.busy = false; state.abort = null;
+    const pi = state.history.indexOf(pending); if (pi >= 0) state.history.splice(pi, 1);
+    renderAll(); syncSend();
+  }
 }
 function onSendClick() {
   if (state.busy) { state.abort?.abort(); return; }
