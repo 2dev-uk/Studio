@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>2Dev Proto 05 · BYOK Gemini Chat Composer</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<script>tailwind.config={darkMode:'class',theme:{extend:{fontFamily:{sans:['Inter','system-ui','sans-serif'],mono:['JetBrains Mono','monospace']}}}};</script>
+<style>
+body{min-height:100dvh;padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}
+::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-track{background:#0f172a}::-webkit-scrollbar-thumb{background:#334155;border-radius:9999px}
+.md-render h1,.md-render h2,.md-render h3{color:#38bdf8;font-weight:600;margin:.5rem 0 .25rem}
+.md-render p{margin:.35rem 0}.md-render p:first-child{margin-top:0}.md-render p:last-child{margin-bottom:0}
+.md-render ul{list-style:disc;padding-left:1.25rem;margin:.35rem 0}
+.md-render ol{list-style:decimal;padding-left:1.25rem;margin:.35rem 0}
+.md-render blockquote{border-left:3px solid #38bdf8;padding-left:.75rem;color:#94a3b8;margin:.4rem 0;font-style:italic}
+.md-render code{font-family:'JetBrains Mono',monospace;font-size:.78rem;background:rgba(15,23,42,.85);color:#7dd3fc;padding:.1rem .35rem;border-radius:.35rem;border:1px solid rgba(51,65,85,.7)}
+.md-render pre{background:#090d16;border:1px solid #1e293b;border-radius:.65rem;padding:.65rem .8rem;overflow-x:auto;margin:.5rem 0}
+.md-render pre code{background:transparent;border:none;padding:0;color:#6ee7b7;font-size:.75rem;line-height:1.5}
+.md-render img{max-width:100%;border-radius:.5rem;margin:.25rem 0}
+#editor{outline:none;overflow-y:auto}
+#editor:empty:before{content:attr(data-placeholder);color:#64748b;pointer-events:none}
+#editor pre{background:#090d16;border:1px solid #1e293b;border-radius:.5rem;padding:.4rem .6rem;font-family:'JetBrains Mono',monospace;font-size:.78rem;color:#6ee7b7}
+#editor ul{list-style:disc;padding-left:1.25rem}#editor ol{list-style:decimal;padding-left:1.25rem}
+#editor img{max-height:120px;border-radius:.5rem;display:inline-block}
+.act{padding:.15rem .5rem;border-radius:.5rem;background:#0f172a;border:1px solid #334155;font:500 10px 'JetBrains Mono',monospace;color:#94a3b8}
+.act:hover{color:#e2e8f0;border-color:#475569}.act.on{color:#fbbf24;border-color:#f59e0b66;background:#f59e0b1f}
+.tb{width:1.9rem;height:1.9rem;border-radius:.5rem;font:600 12px 'JetBrains Mono',monospace;color:#cbd5e1}.tb:hover{background:#334155}
+</style>
+</head>
+<body class="bg-[#0f172a] text-slate-200 font-sans antialiased flex flex-col">
+
+<header class="bg-[#1e293b] border-b border-slate-700/80 px-3 sm:px-5 py-3 flex items-center justify-between gap-2 shrink-0 sticky top-0 z-30">
+  <div class="flex items-center gap-2.5 min-w-0">
+    <div class="w-8 h-8 rounded-lg bg-sky-500/15 border border-sky-500/35 flex items-center justify-center shrink-0"><span class="font-mono text-xs font-bold text-sky-400">05</span></div>
+    <h1 class="text-xs sm:text-sm font-mono font-semibold text-slate-100 truncate">2Dev Proto 05 // BYOK Chat Composer</h1>
+  </div>
+  <div id="vault-pill" class="px-2.5 py-1 rounded-full text-[11px] font-mono border flex items-center gap-1.5 shrink-0"><span id="vault-dot" class="w-2 h-2 rounded-full"></span><span id="vault-text"></span></div>
+</header>
+
+<main class="flex-1 w-full max-w-4xl mx-auto p-3 sm:p-5 flex flex-col gap-4">
+
+  <section class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl p-4 space-y-3 shadow-lg">
+    <h2 class="text-xs font-mono font-semibold uppercase tracking-wider border-b border-slate-700/80 pb-2">1. Client-Side BYOK Vault</h2>
+    <div class="flex flex-col sm:flex-row gap-2">
+      <input type="password" id="api-key" autocomplete="off" placeholder="Paste Google AI Studio API key (AIza...)" class="flex-1 bg-[#0f172a] border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono focus:outline-none focus:border-sky-500" />
+      <select id="scope" class="bg-[#0f172a] border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono focus:outline-none focus:border-sky-500">
+        <option value="session">Session Only (Tab Close Wipes)</option><option value="local">Local Device (localStorage)</option>
+      </select>
+      <div class="flex gap-2">
+        <button id="lock" class="flex-1 px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs">Lock Key</button>
+        <button id="wipe" class="flex-1 px-3.5 py-2 rounded-xl bg-slate-800 border border-slate-700 hover:text-rose-300 font-mono text-xs">Wipe</button>
+      </div>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      <select id="model" class="w-full bg-[#0f172a] border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono focus:outline-none focus:border-sky-500">
+        <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option><option value="gemini-3.8-flash">gemini-3.8-flash</option><option value="custom">Custom Model ID...</option>
+      </select>
+      <input id="custom-model" disabled placeholder="Custom Model ID" class="w-full bg-[#0f172a] border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono disabled:opacity-45 focus:outline-none focus:border-sky-500" />
+    </div>
+  </section>
+
+  <section class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl p-4 flex flex-col gap-3 flex-1 shadow-lg">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/80 pb-2.5">
+      <h2 class="text-xs font-mono font-semibold uppercase tracking-wider">2. Live REST Handshake</h2>
+      <div class="flex items-center gap-2">
+        <button id="ctx-toggle" class="px-3 py-1.5 rounded-xl bg-[#0f172a] border border-slate-700 text-[11px] font-mono text-sky-300">Ctx: Stateless (1 Turn)</button>
+        <button id="clear" class="px-3 py-1.5 rounded-xl bg-[#0f172a] border border-slate-700 text-[11px] font-mono text-slate-400 hover:text-slate-200">Clear</button>
+      </div>
+    </div>
+
+    <div id="chat-log" class="flex-1 min-h-[250px] max-h-[52dvh] overflow-y-auto space-y-3 p-2.5 rounded-xl bg-[#0f172a]/80 border border-slate-800 flex flex-col"></div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="text-[11px] font-mono text-slate-400">Quick Tests:</span>
+      <button data-q="Say Hi" class="quick px-3 py-1.5 rounded-xl bg-sky-500/15 border border-sky-500/35 text-sky-200 text-xs">Say Hi</button>
+      <button data-q="Test Markdown" class="quick px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-200 text-xs">Test Markdown</button>
+    </div>
+
+    <!-- Composer -->
+    <div id="composer" class="bg-[#0f172a] border border-slate-700 rounded-2xl focus-within:border-sky-500">
+      <div id="toolbar" class="hidden flex-wrap items-center gap-1 px-2 pt-2 border-b border-slate-800 pb-1.5">
+        <button type="button" class="tb" data-cmd="bold" title="Bold"><b>B</b></button>
+        <button type="button" class="tb" data-cmd="italic" title="Italic"><i>I</i></button>
+        <button type="button" class="tb" data-cmd="code" title="Code block">&lt;/&gt;</button>
+        <button type="button" class="tb" data-cmd="insertOrderedList" title="Ordered list">1.</button>
+        <button type="button" class="tb" data-cmd="insertUnorderedList" title="Bullet list">•</button>
+      </div>
+      <div id="attach-tray" class="hidden flex-wrap gap-2 px-3 pt-2"></div>
+      <div id="editor" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Message Gemini… (paste images, rich text)" class="px-3.5 py-2.5 text-sm text-slate-100 min-h-[44px] max-h-32"></div>
+      <div class="flex items-center gap-1.5 px-2 pb-2">
+        <button type="button" id="btn-attach" title="Add context files" class="tb text-base">📎</button>
+        <input type="file" id="file-input" multiple class="hidden" />
+        <button type="button" id="btn-format" title="Open rich text tools" class="tb">Aa</button>
+        <button type="button" id="btn-expand" title="Expand composer" class="tb">⤢</button>
+        <div class="flex-1"></div>
+        <button type="button" id="btn-mic" title="Dictate" class="tb text-base">🎤</button>
+        <button type="button" id="btn-send" title="Send" class="hidden w-9 h-9 rounded-full bg-sky-500 hover:bg-sky-400 text-slate-950 items-center justify-center font-bold">
+          <span id="send-icon">➤</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <section class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl overflow-hidden shadow-lg">
+    <button id="tele-toggle" class="w-full px-4 py-3 flex justify-between text-left text-xs font-mono font-semibold uppercase tracking-wider">
+      <span>3. Telemetry &amp; Raw Payload</span><span id="tele-tag" class="text-slate-400 normal-case">Awaiting request</span>
+    </button>
+    <div id="tele-body" class="p-4 border-t border-slate-700/80 bg-[#090d16] space-y-3">
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 font-mono text-xs">
+        <div class="bg-[#0f172a] border border-slate-800 rounded-xl p-2.5"><span class="block text-[10px] text-slate-400">HTTP</span><b id="st-http">--</b></div>
+        <div class="bg-[#0f172a] border border-slate-800 rounded-xl p-2.5"><span class="block text-[10px] text-slate-400">LATENCY</span><b id="st-lat" class="text-sky-300">-- ms</b></div>
+        <div class="bg-[#0f172a] border border-slate-800 rounded-xl p-2.5"><span class="block text-[10px] text-slate-400">PAYLOAD</span><b id="st-pay" class="text-amber-300">-- KB</b></div>
+        <div class="bg-[#0f172a] border border-slate-800 rounded-xl p-2.5"><span class="block text-[10px] text-slate-400">TOKENS IN/OUT</span><b id="st-tok" class="text-emerald-300">-- / --</b></div>
+      </div>
+      <div class="flex justify-end"><button id="copy-json" class="act">Copy JSON</button></div>
+      <pre id="raw-json" class="font-mono text-[11px] text-emerald-300 bg-[#05080f] border border-slate-800 rounded-xl p-3 max-h-60 overflow-auto">// Raw JSON appears here</pre>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const KEY = '2dev_proto05_byok_key';
+const state = {
+  apiKey: '', rolling: false, busy: false, abort: null,
+  history: [],        // [{id, role, text, parts, pinned, files}]
+  files: [],          // current context files [{name, mime, data(base64)|text, isImage}]
+  pinnedId: null, nextId: 1
+};
+
+/* ---------- Vault ---------- */
+function vaultUI() {
+  const on = !!state.apiKey;
+  $('vault-pill').className = 'px-2.5 py-1 rounded-full text-[11px] font-mono border flex items-center gap-1.5 shrink-0 ' +
+    (on ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' : 'bg-amber-500/15 text-amber-300 border-amber-500/35');
+  $('vault-dot').className = 'w-2 h-2 rounded-full ' + (on ? 'bg-emerald-400' : 'bg-amber-400');
+  $('vault-text').textContent = on ? 'Ready (Key in Memory)' : 'Locked (No Key)';
+}
+function hydrate() {
+  try {
+    const s = sessionStorage.getItem(KEY), l = localStorage.getItem(KEY);
+    if (s || l) { state.apiKey = s || l; $('scope').value = s ? 'session' : 'local'; $('api-key').value = state.apiKey; }
+  } catch (e) {}
+  vaultUI();
+}
+
+/* ---------- Safe markdown ---------- */
+const esc = (r) => String(r).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function md(text) {
+  const blocks = [];
+  let s = esc(text);
+  s = s.replace(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g, (_, l, c) => { blocks.push(`<pre><code>${c.trim()}</code></pre>`); return `@@B${blocks.length - 1}@@`; });
+  s = s.replace(/^### (.+)$/gm, '<h3>$1</h3>').replace(/^## (.+)$/gm, '<h2>$1</h2>').replace(/^# (.+)$/gm, '<h1>$1</h1>');
+  s = s.replace(/^&gt; (.+)$/gm, '<blockquote>$1</blockquote>');
+  s = s.replace(/^\d+\. (.+)$/gm, '<oli>$1</oli>').replace(/(<oli>.*<\/oli>\n?)+/g, (m) => `<ol>${m.trim().replace(/oli>/g, 'li>')}</ol>`);
+  s = s.replace(/^[-*] (.+)$/gm, '<li>$1</li>').replace(/(<li>.*<\/li>\n?)+/g, (m) => `<ul>${m.trim()}</ul>`);
+  s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\*(.+?)\*/g, '<em>$1</em>').replace(/`([^`]+)`/g, '<code>$1</code>');
+  s = s.split(/\n{2,}/).map((c) => {
+    const t = c.trim(); if (!t) return '';
+    return /^<(h[1-3]|ul|ol|blockquote|pre)|^@@B/.test(t) ? t : `<p>${t.replace(/\n/g, '<br />')}</p>`;
+  }).join('');
+  return s.replace(/@@B(\d+)@@/g, (_, i) => blocks[+i]);
+}
+
+/* ---------- Message rendering ---------- */
+const time = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+function actionsHtml(m) {
+  return `<div class="flex flex-wrap gap-1 pt-1">
+    <button class="act" data-a="copy">Copy</button>
+    ${m.role === 'model' ? `<button class="act ${m.pinned ? 'on' : ''}" data-a="pin">${m.pinned ? '📌 Pinned' : '📌 Pin'}</button>` : ''}
+    <button class="act" data-a="export">Export</button>
+    <button class="act" data-a="reset" title="End context here and revert files to this point">↺ Reset here</button>
+  </div>`;
+}
+function bubbleEl(m) {
+  const el = document.createElement('div');
+  el.dataset.id = m.id;
+  const imgs = (m.images || []).map((u) => `<img src="${u}" class="max-h-32 rounded-lg mt-1" />`).join('');
+  if (m.role === 'user') {
+    el.className = 'self-end max-w-[88%] bg-sky-500/15 border border-sky-500/35 rounded-2xl rounded-br-sm px-3.5 py-2.5 space-y-1';
+    el.innerHTML = `<div class="md-render text-sm text-slate-100">${md(m.text)}${imgs}</div>
+      ${m.fileNames?.length ? `<div class="text-[10px] font-mono text-sky-300/75">📎 ${esc(m.fileNames.join(', '))}</div>` : ''}
+      <div class="text-[10px] font-mono text-sky-300/75 text-right">USER · ${m.time}</div>${actionsHtml(m)}`;
+  } else if (m.role === 'model') {
+    el.className = 'self-start w-full max-w-[94%] bg-[#1e293b] border rounded-2xl rounded-bl-sm px-3.5 py-2.5 space-y-1.5 ' + (m.pinned ? 'border-amber-500/50' : 'border-slate-700');
+    el.innerHTML = `${m.pinned && m.lastPrompt ? `<div class="text-[10px] font-mono text-sky-300/80 truncate">↳ ${esc(m.lastPrompt)}</div>` : ''}
+      <div class="md-render text-sm text-slate-100">${md(m.text)}</div>
+      <div class="text-[10px] font-mono text-emerald-400/80">GEMINI · ${m.time}${m.pinned ? ' · live box' : ''}</div>${actionsHtml(m)}`;
+  } else {
+    el.className = 'self-stretch bg-rose-500/15 border border-rose-500/35 rounded-xl px-3.5 py-2.5';
+    el.innerHTML = `<div class="text-xs text-rose-200 font-mono">${esc(m.text)}</div><div class="text-[10px] font-mono text-rose-400/80">ERROR · ${m.time}</div>`;
+  }
+  return el;
+}
+function renderAll() {
+  const log = $('chat-log');
+  log.innerHTML = '';
+  const visible = state.history.filter((m) => !m.hidden);
+  if (!visible.length) {
+    log.innerHTML = '<div class="my-auto text-center p-4 text-xs text-slate-400">Lock your key, then say hi. Pin a reply to keep a single live box.</div>';
+  }
+  visible.forEach((m) => log.appendChild(bubbleEl(m)));
+  log.scrollTop = log.scrollHeight;
+}
+function addError(text) { state.history.push({ id: state.nextId++, role: 'error', text, time: time() }); renderAll(); }
+
+/* ---------- Message actions ---------- */
+function exportMsg(m) {
+  const blob = new Blob([`# ${m.role.toUpperCase()} · ${m.time}\n\n${m.text}\n`], { type: 'text/markdown' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = `message-${m.id}.md`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function copyText(t) {
+  const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;opacity:0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); } catch (e) {}
+  ta.remove();
+}
+$('chat-log').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-a]'); if (!btn) return;
+  const id = +btn.closest('[data-id]').dataset.id;
+  const idx = state.history.findIndex((m) => m.id === id), m = state.history[idx];
+  if (btn.dataset.a === 'copy') { copyText(m.text); btn.textContent = 'Copied!'; setTimeout(renderAll, 1000); }
+  else if (btn.dataset.a === 'export') exportMsg(m);
+  else if (btn.dataset.a === 'pin') {
+    const was = m.pinned;
+    state.history.forEach((x) => { x.pinned = false; });
+    state.pinnedId = null;
+    if (!was) { m.pinned = true; state.pinnedId = m.id; }
+    renderAll();
+  } else if (btn.dataset.a === 'reset') {
+    if (state.busy) state.abort?.abort();
+    state.history = state.history.slice(0, idx + 1);
+    // Revert context files to the snapshot taken at this point in the conversation
+    const snap = [...state.history].reverse().find((x) => x.filesSnapshot);
+    state.files = snap ? snap.filesSnapshot.map((f) => ({ ...f })) : [];
+    if (!state.history.some((x) => x.id === state.pinnedId)) state.pinnedId = null;
+    renderTray(); renderAll();
+  }
+});
+
+/* ---------- Composer: rich text -> markdown ---------- */
+const editor = $('editor');
+function htmlToMd(node) {
+  let out = '';
+  node.childNodes.forEach((n) => {
+    if (n.nodeType === 3) { out += n.textContent; return; }
+    if (n.nodeType !== 1) return;
+    const tag = n.tagName.toLowerCase(), inner = () => htmlToMd(n);
+    if (tag === 'b' || tag === 'strong') out += `**${inner()}**`;
+    else if (tag === 'i' || tag === 'em') out += `*${inner()}*`;
+    else if (tag === 'code') out += '`' + inner() + '`';
+    else if (tag === 'pre') out += '\n```\n' + n.textContent.replace(/\n$/, '') + '\n```\n';
+    else if (tag === 'ul') out += '\n' + [...n.children].map((li) => `- ${htmlToMd(li).trim()}`).join('\n') + '\n';
+    else if (tag === 'ol') out += '\n' + [...n.children].map((li, i) => `${i + 1}. ${htmlToMd(li).trim()}`).join('\n') + '\n';
+    else if (tag === 'br') out += '\n';
+    else if (tag === 'img') { /* images collected separately */ }
+    else if (tag === 'div' || tag === 'p') out += '\n' + inner() + '\n';
+    else out += inner();
+  });
+  return out;
+}
+const composerText = () => htmlToMd(editor).replace(/\n{3,}/g, '\n\n').trim();
+const composerImages = () => [...editor.querySelectorAll('img')].map((i) => i.src);
+const hasPayload = () => !!(composerText() || composerImages().length || state.files.length);
+
+function syncSend() {
+  const btn = $('btn-send');
+  const show = state.busy || hasPayload();
+  btn.classList.toggle('hidden', !show);
+  btn.classList.toggle('flex', show);
+  $('send-icon').textContent = state.busy ? '■' : '➤';
+  btn.title = state.busy ? 'Stop' : 'Send';
+  btn.className = btn.className.replace(/bg-(sky|rose)-\d+ hover:bg-(sky|rose)-\d+/, state.busy ? 'bg-rose-500 hover:bg-rose-400' : 'bg-sky-500 hover:bg-sky-400');
+}
+editor.addEventListener('input', syncSend);
+editor.addEventListener('paste', (e) => {
+  const items = [...(e.clipboardData?.items || [])];
+  const imgs = items.filter((i) => i.type.startsWith('image/'));
+  if (imgs.length) {
+    e.preventDefault();
+    imgs.forEach((it) => {
+      const r = new FileReader();
+      r.onload = () => { const img = document.createElement('img'); img.src = r.result; editor.appendChild(img); syncSend(); };
+      r.readAsDataURL(it.getAsFile());
+    });
+    return;
+  }
+  // Keep rich formatting but strip scripts/styles by re-inserting as sanitized text-level markup
+  const html = e.clipboardData.getData('text/html');
+  if (html) {
+    e.preventDefault();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const clean = (n) => {
+      if (n.nodeType === 3) return document.createTextNode(n.textContent);
+      if (n.nodeType !== 1) return document.createDocumentFragment();
+      const t = n.tagName.toLowerCase();
+      const frag = document.createDocumentFragment();
+      n.childNodes.forEach((c) => frag.appendChild(clean(c)));
+      if (['b', 'strong', 'i', 'em', 'code', 'pre', 'ul', 'ol', 'li', 'br', 'p', 'div'].includes(t)) {
+        const el = document.createElement(t === 'strong' ? 'b' : t === 'em' ? 'i' : t); el.appendChild(frag); return el;
+      }
+      return frag;
+    };
+    const holder = document.createElement('div'); holder.appendChild(clean(doc.body));
+    document.execCommand('insertHTML', false, holder.innerHTML);
+    syncSend();
+  }
+});
+editor.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); onSendClick(); }
+});
+
+document.querySelectorAll('#toolbar .tb').forEach((b) => b.addEventListener('mousedown', (e) => {
+  e.preventDefault(); editor.focus();
+  const c = b.dataset.cmd;
+  if (c === 'code') {
+    const sel = getSelection().toString() || 'code';
+    document.execCommand('insertHTML', false, `<pre>${esc(sel)}</pre><div><br></div>`);
+  } else document.execCommand(c);
+  syncSend();
+}));
+$('btn-format').onclick = () => { const t = $('toolbar'); t.classList.toggle('hidden'); t.classList.toggle('flex'); };
+$('btn-expand').onclick = () => {
+  const big = editor.style.maxHeight !== '60dvh';
+  editor.style.maxHeight = big ? '60dvh' : ''; editor.style.minHeight = big ? '40dvh' : '';
+  if (big) { $('toolbar').classList.remove('hidden'); $('toolbar').classList.add('flex'); }
+  $('btn-expand').textContent = big ? '⤡' : '⤢';
+};
+
+/* ---------- Context files ---------- */
+$('btn-attach').onclick = () => $('file-input').click();
+$('file-input').onchange = async (e) => {
+  for (const f of e.target.files) {
+    const isImage = f.type.startsWith('image/');
+    const isText = f.type.startsWith('text/') || /\.(md|json|js|ts|css|html|py|txt|csv|yml|yaml|xml)$/i.test(f.name);
+    if (isImage) {
+      const data = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result.split(',')[1]); fr.readAsDataURL(f); });
+      state.files.push({ name: f.name, mime: f.type, data, isImage: true });
+    } else if (isText) state.files.push({ name: f.name, mime: 'text/plain', text: await f.text() });
+    else { addError(`Unsupported context file type: ${f.name}`); }
+  }
+  e.target.value = ''; renderTray(); syncSend();
+};
+function renderTray() {
+  const t = $('attach-tray');
+  t.classList.toggle('hidden', !state.files.length); t.classList.toggle('flex', !!state.files.length);
+  t.innerHTML = state.files.map((f, i) => `<span class="text-[11px] font-mono bg-slate-800 border border-slate-700 rounded-lg px-2 py-1">${f.isImage ? '🖼' : '📄'} ${esc(f.name)} <button data-rm="${i}" class="ml-1 text-slate-400 hover:text-rose-300">×</button></span>`).join('');
+  syncSend();
+}
+$('attach-tray').addEventListener('click', (e) => {
+  const i = e.target.dataset.rm; if (i === undefined) return;
+  state.files.splice(+i, 1); renderTray();
+});
+
+/* ---------- Mic ---------- */
+let recog = null;
+$('btn-mic').onclick = () => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { addError('Speech recognition is not supported in this browser.'); return; }
+  if (recog) { recog.stop(); return; }
+  recog = new SR(); recog.interimResults = false; recog.continuous = true;
+  $('btn-mic').classList.add('bg-rose-500/30');
+  recog.onresult = (ev) => {
+    for (let i = ev.resultIndex; i < ev.results.length; i++) if (ev.results[i].isFinal) { editor.append(document.createTextNode(ev.results[i][0].transcript + ' ')); }
+    syncSend();
+  };
+  recog.onend = recog.onerror = () => { recog = null; $('btn-mic').classList.remove('bg-rose-500/30'); };
+  recog.start();
+};
+
+/* ---------- Gemini request ---------- */
+function modelId() {
+  return $('model').value === 'custom' ? ($('custom-model').value.trim() || 'gemini-3.5-flash-lite') : $('model').value;
+}
+function buildContents(upToIdx) {
+  const turns = state.history.slice(0, upToIdx).filter((m) => m.role === 'user' || m.role === 'model');
+  return turns.map((m) => ({ role: m.role, parts: m.parts || [{ text: m.text }] }));
+}
+async function send(rawText) {
+  if (!state.apiKey) { addError('Vault Locked: paste your API key and tap "Lock Key" first.'); return; }
+  const images = rawText === undefined ? composerImages() : [];
+  const text = rawText === undefined ? composerText() : rawText;
+  const outbound = text === 'Test Markdown'
+    ? 'Demonstrate Markdown in a concise response: ## Heading, > blockquote, **bold**, *italic*, a 3-item bullet list, a numbered list and a short ```js code block.'
+    : text;
+
+  const parts = [];
+  state.files.forEach((f) => parts.push(f.isImage ? { inlineData: { mimeType: f.mime, data: f.data } } : { text: `File: ${f.name}\n\`\`\`\n${f.text}\n\`\`\`` }));
+  images.forEach((u) => { const m = u.match(/^data:(.+?);base64,(.*)$/); if (m) parts.push({ inlineData: { mimeType: m[1], data: m[2] } }); });
+  if (outbound) parts.push({ text: outbound });
+
+  const userMsg = {
+    id: state.nextId++, role: 'user', text: text || '(attachment)', parts, images, time: time(),
+    fileNames: state.files.map((f) => f.name), filesSnapshot: state.files.map((f) => ({ ...f }))
+  };
+  const pinned = state.history.find((m) => m.id === state.pinnedId);
+  // With a pinned live box, user turns stay in context but are not rendered as new bubbles
+  if (pinned) userMsg.hidden = true;
+  state.history.push(userMsg);
+
+  editor.innerHTML = ''; state.files = []; renderTray();
+  const idx = state.history.length;
+  const all = buildContents(idx);
+  const contents = state.rolling ? all.slice(-6) : [all[all.length - 1]];
+  if (pinned) pinned.lastPrompt = userMsg.text;
+  renderAll();
+
+  const body = JSON.stringify({
+    systemInstruction: { parts: [{ text: 'You are a concise, technical engineering collaborator. Format replies in Markdown.' }] },
+    contents
+  });
+  $('st-pay').textContent = (new TextEncoder().encode(body).length / 1024).toFixed(2) + ' KB';
+
+  state.busy = true; state.abort = new AbortController(); syncSend();
+  const t0 = performance.now();
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId())}:generateContent`, {
+      method: 'POST', signal: state.abort.signal,
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': state.apiKey }, body
+    });
+    const ms = Math.round(performance.now() - t0), data = await res.json();
+    $('st-http').textContent = `${res.status} ${res.ok ? 'OK' : 'ERR'}`;
+    $('st-lat').textContent = ms + ' ms';
+    $('tele-tag').textContent = `${res.status} · ${ms}ms`;
+    $('raw-json').textContent = JSON.stringify(data, null, 2);
+    if (!res.ok) { addError(`Gemini API Error (${res.status}): ${data?.error?.message || 'Unknown error'}`); return; }
+    const u = data.usageMetadata || {};
+    $('st-tok').textContent = `${u.promptTokenCount ?? '--'} / ${u.candidatesTokenCount ?? '--'}`;
+    const reply = data.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '(Model returned an empty response)';
+    // Ignore a response whose request was reset away
+    if (!state.history.includes(userMsg)) return;
+    const livePinned = state.history.find((m) => m.id === state.pinnedId);
+    if (livePinned) { livePinned.text = reply; livePinned.parts = [{ text: reply }]; livePinned.time = time(); livePinned.lastPrompt = userMsg.text; state.history.push(state.history.splice(state.history.indexOf(livePinned), 1)[0]); }
+    else state.history.push({ id: state.nextId++, role: 'model', text: reply, parts: [{ text: reply }], time: time() });
+    renderAll();
+  } catch (err) {
+    if (err.name === 'AbortError') { $('st-http').textContent = 'CANCELLED'; }
+    else { $('st-http').textContent = 'NETWORK ERR'; addError(`Network Failure: ${err.message}`); }
+  } finally { state.busy = false; state.abort = null; syncSend(); }
+}
+function onSendClick() {
+  if (state.busy) { state.abort?.abort(); return; }
+  if (hasPayload()) send();
+}
+$('btn-send').onclick = onSendClick;
+
+/* ---------- Wiring ---------- */
+$('lock').onclick = () => {
+  const k = $('api-key').value.trim(); if (!k) return;
+  state.apiKey = k;
+  try {
+    sessionStorage.removeItem(KEY); localStorage.removeItem(KEY);
+    ($('scope').value === 'session' ? sessionStorage : localStorage).setItem(KEY, k);
+  } catch (e) {}
+  vaultUI();
+};
+$('wipe').onclick = () => {
+  state.apiKey = ''; $('api-key').value = '';
+  try { sessionStorage.removeItem(KEY); localStorage.removeItem(KEY); } catch (e) {}
+  vaultUI();
+};
+$('model').onchange = (e) => { $('custom-model').disabled = e.target.value !== 'custom'; };
+$('ctx-toggle').onclick = () => {
+  state.rolling = !state.rolling;
+  $('ctx-toggle').textContent = state.rolling ? 'Ctx: Rolling (6 Turns)' : 'Ctx: Stateless (1 Turn)';
+};
+$('clear').onclick = () => { state.history = []; state.pinnedId = null; renderAll(); };
+document.querySelectorAll('.quick').forEach((b) => b.onclick = () => { if (!state.busy) send(b.dataset.q); });
+$('tele-toggle').onclick = () => $('tele-body').classList.toggle('hidden');
+$('copy-json').onclick = (e) => { copyText($('raw-json').textContent); e.target.textContent = 'Copied!'; setTimeout(() => e.target.textContent = 'Copy JSON', 1200); };
+
+hydrate(); renderAll(); syncSend();
+</script>
+</body>
+</html>
