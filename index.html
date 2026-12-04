@@ -53,35 +53,30 @@ body{min-height:100dvh;padding:env(safe-area-inset-top,0) env(safe-area-inset-ri
   <button id="open-conn" class="px-3 py-1.5 rounded-full text-[11px] font-mono border flex items-center gap-1.5 shrink-0 bg-[#0f172a] border-slate-600 hover:border-sky-500"><span id="vault-dot" class="w-2 h-2 rounded-full"></span><span id="vault-text"></span></button>
 </header>
 
-<main class="flex-1 w-full max-w-7xl mx-auto p-3 sm:p-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] items-start">
+<div id="strip" class="sticky top-0 z-30 bg-[#0b1220]/95 backdrop-blur border-b border-slate-800 px-3 sm:px-5 py-2">
+  <div class="max-w-5xl mx-auto flex items-center gap-3 text-[10px] font-mono text-slate-400" title="Context sent with each request">
+    <span class="shrink-0">Words <b id="word-count" class="text-slate-200">0</b></span>
+    <div class="gauge flex-1 min-w-[4rem]"><div id="g-pin" class="bg-amber-400"></div><div id="g-turn" class="bg-sky-400"></div></div>
+    <b id="tok-total" class="text-slate-200 shrink-0">0 / 32,768</b>
+    <span class="hidden sm:inline shrink-0">📌 <b id="n-pin" class="text-amber-300">0</b></span><span class="hidden sm:inline shrink-0">Turns <b id="n-turn" class="text-sky-300">0</b></span><span id="n-free" class="hidden md:inline shrink-0"></span>
+    <select id="win" class="fld !w-auto !py-0.5 shrink-0"><option value="32768">32k</option><option value="131072">128k</option><option value="1048576">1M</option></select>
+  </div>
+</div>
+<main class="flex-1 w-full max-w-5xl mx-auto p-3 sm:p-5 space-y-4">
   <div class="flex flex-col gap-4 min-w-0">
-    <section class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl p-4 space-y-3 shadow-lg">
-      <h2 class="text-xs font-mono font-semibold uppercase tracking-wider border-b border-slate-700/80 pb-2">AI model</h2>
-      <div id="ai-none" class="hidden text-xs text-amber-300">No AI connector is active. Open <b>Connections</b>, add a key and leave “Chat completions” permitted.</div>
-      <div id="ai-row" class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
-        <select id="ai-conn" class="fld"></select>
-        <input id="ai-model" list="ai-models" class="fld" placeholder="Model ID" />
-        <datalist id="ai-models"></datalist>
-        <button id="ai-load" class="px-3 py-2 rounded-xl bg-[#0f172a] border border-slate-700 text-[11px] font-mono hover:border-sky-500">Load models</button>
-      </div>
-    </section>
+    <div id="ai-none" class="hidden text-xs text-amber-300 bg-[#1e293b]/80 border border-amber-500/30 rounded-2xl p-3">No AI connector is active. Open <b>Connections</b>, add a key and leave “Chat completions” permitted.</div>
 
-    <section class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl p-4 space-y-2 shadow-lg">
-      <h2 class="text-xs font-mono font-semibold uppercase tracking-wider border-b border-slate-700/80 pb-2">Connected actions <span class="normal-case text-slate-500 font-normal">· results attach as context · greyed = not permitted</span></h2>
+    <details class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl px-4 py-3 space-y-2 shadow-lg">
+      <summary class="cursor-pointer list-none text-xs font-mono font-semibold uppercase tracking-wider">Connected actions <span class="normal-case text-slate-500 font-normal">· results attach as context · greyed = not permitted</span></summary>
       <div id="actions" class="flex flex-wrap gap-1.5"></div>
-    </section>
+    </details>
 
     <section class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl p-4 flex flex-col gap-3 shadow-lg">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/80 pb-2.5">
         <h2 class="text-xs font-mono font-semibold uppercase tracking-wider">Chat</h2>
-        <button id="clear" class="px-3 py-1.5 rounded-xl bg-[#0f172a] border border-slate-700 text-[11px] font-mono text-slate-400 hover:text-slate-200">Clear</button>
+        <div class="flex gap-2"><button id="new-doc" title="Start an empty pinned box you can edit and have the AI revise" class="px-3 py-1.5 rounded-xl bg-[#0f172a] border border-amber-500/40 text-[11px] font-mono text-amber-300 hover:border-amber-400">📌 New box</button><button id="clear" class="px-3 py-1.5 rounded-xl bg-[#0f172a] border border-slate-700 text-[11px] font-mono text-slate-400 hover:text-slate-200">Clear</button></div>
       </div>
       <div id="chat-log" class="min-h-[250px] max-h-[52dvh] overflow-y-auto space-y-3 p-2.5 rounded-xl bg-[#0f172a]/80 border border-slate-800 flex flex-col"></div>
-      <div class="flex flex-wrap items-center gap-2">
-        <span class="text-[11px] font-mono text-slate-400">Quick Tests:</span>
-        <button data-q="Say Hi" class="quick px-3 py-1.5 rounded-xl bg-sky-500/15 border border-sky-500/35 text-sky-200 text-xs">Say Hi</button>
-        <button data-q="Test Markdown" class="quick px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-200 text-xs">Test Markdown</button>
-      </div>
       <div id="composer" class="bg-[#0f172a] border border-slate-700 rounded-2xl focus-within:border-sky-500">
         <div id="toolbar" class="hidden flex-wrap items-center gap-1 px-2 pt-2 border-b border-slate-800 pb-1.5">
           <button type="button" class="tb" data-cmd="bold" title="Bold"><b>B</b></button>
@@ -97,10 +92,19 @@ body{min-height:100dvh;padding:env(safe-area-inset-top,0) env(safe-area-inset-ri
           <input type="file" id="file-input" multiple class="hidden" />
           <button type="button" id="btn-format" title="Open rich text tools" class="tb">Aa</button>
           <button type="button" id="btn-expand" title="Expand composer" class="tb">⤢</button>
+          <button type="button" id="btn-wizard" title="Choose model(s)" class="tb text-base">🪄</button>
+          <button type="button" id="btn-model" title="Current model: click to change" class="flex items-center gap-1.5 min-w-0 max-w-[11rem] px-2 h-[1.9rem] rounded-lg text-[11px] font-mono text-slate-300 hover:bg-slate-700 border border-slate-700"><span id="model-logo"></span><span id="model-name" class="truncate">No model</span></button>
           <div class="flex-1"></div>
           <button type="button" id="btn-mic" title="Dictate" class="tb text-base">🎤</button>
           <button type="button" id="btn-send" title="Send" class="hidden w-9 h-9 rounded-full bg-sky-500 hover:bg-sky-400 text-slate-950 items-center justify-center font-bold"><span id="send-icon">➤</span></button>
         </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-[11px] font-mono text-slate-400">AI suggestions:</span>
+        <button data-q="Say Hi" class="quick px-3 py-1.5 rounded-xl bg-sky-500/15 border border-sky-500/35 text-sky-200 text-xs">Say Hi</button>
+        <button data-q="Test Markdown" class="quick px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-200 text-xs">Test Markdown</button>
+        <button data-q="Summarise our conversation so far in five bullet points." class="quick px-3 py-1.5 rounded-xl bg-violet-500/15 border border-violet-500/35 text-violet-200 text-xs">Summarise chat</button>
+        <button data-q="Improve the pinned document: tighten the wording and fix errors. Return the complete revised text only." class="quick px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-200 text-xs">Improve pinned box</button>
       </div>
     </section>
 
@@ -122,21 +126,6 @@ body{min-height:100dvh;padding:env(safe-area-inset-top,0) env(safe-area-inset-ri
   </div>
 
   <aside class="flex flex-col gap-4 min-w-0">
-    <section class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl p-4 space-y-2.5 shadow-lg">
-      <h2 class="text-xs font-mono font-semibold uppercase tracking-wider border-b border-slate-700/80 pb-2">Context window</h2>
-      <div class="flex items-center justify-between gap-2"><b id="tok-total" class="font-mono text-xs">0 / 32,768</b>
-        <select id="win" class="fld !w-auto"><option value="32768">32k</option><option value="131072">128k</option><option value="1048576">1M</option></select></div>
-      <div class="gauge"><div id="g-pin" class="bg-amber-400"></div><div id="g-turn" class="bg-sky-400"></div></div>
-      <div class="flex justify-between text-[10px] font-mono text-slate-400"><span>Pinned+files <b id="n-pin">0</b></span><span>Turns <b id="n-turn">0</b></span><span id="n-free"></span></div>
-      <p class="text-[10px] text-slate-500">Oldest turns drop out of requests first once the window is full; pinned reply, canvas and files always stay.</p>
-    </section>
-
-    <section class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl p-4 space-y-2 shadow-lg">
-      <div class="flex items-center justify-between border-b border-slate-700/80 pb-2"><h2 class="text-xs font-mono font-semibold uppercase tracking-wider">Canvas</h2><span id="etag" class="font-mono text-[10px] text-slate-400">etag 0x1</span></div>
-      <textarea id="canvas" rows="8" spellcheck="true" placeholder="Working document (kept in context while it has text)…" class="fld !font-sans !text-xs"></textarea>
-      <div class="flex gap-2"><input id="canvas-ask" class="fld" placeholder="Instruction, e.g. tighten the intro" /><button id="canvas-go" class="px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-semibold shrink-0">AI write</button></div>
-      <p class="text-[10px] text-slate-500">Writes are CAS-guarded: if you edit while the model works, you review a diff before anything is overwritten.</p>
-    </section>
 
     <a href="./prototype/" class="hidden"></a>
     <p class="text-[10px] text-slate-500 px-1">Earlier experiments: <a class="underline" href="./prototype/one.html">01</a> <a class="underline" href="./prototype/two.html">02</a> <a class="underline" href="./prototype/three.html">03</a> <a class="underline" href="./prototype/four.html">04</a> <a class="underline" href="./prototype/five.html">05</a> · <a class="underline" href="./legacy.html">Legacy Studio</a></p>
@@ -154,14 +143,22 @@ body{min-height:100dvh;padding:env(safe-area-inset-top,0) env(safe-area-inset-ri
   <div id="storage-note" class="px-4 py-2 border-t border-slate-800 text-[10px] text-slate-500"></div>
 </aside>
 
-<dialog id="conflict" class="bg-[#1e293b] text-slate-200 rounded-2xl border border-slate-600 p-0 w-[min(46rem,94vw)]">
-  <div class="p-4 space-y-3">
-    <b class="text-sm font-mono text-amber-300">CAS conflict · the canvas changed while the model was writing</b>
-    <div class="grid sm:grid-cols-2 gap-2"><div><div class="text-[10px] font-mono text-slate-400 mb-1">YOUR CURRENT TEXT</div><pre id="cf-mine" class="fld whitespace-pre-wrap max-h-60 overflow-auto"></pre></div>
-    <div><div class="text-[10px] font-mono text-slate-400 mb-1">AI PROPOSAL</div><pre id="cf-ai" class="fld whitespace-pre-wrap max-h-60 overflow-auto"></pre></div></div>
-    <div class="flex flex-wrap justify-end gap-2"><button id="cf-keep" class="act !text-xs !py-1.5">Keep mine</button><button id="cf-branch" class="act !text-xs !py-1.5">Append as branch</button><button id="cf-force" class="act on !text-xs !py-1.5">Overwrite with AI</button></div>
+<dialog id="model-dlg" class="bg-[#1e293b] text-slate-200 rounded-2xl border border-slate-600 p-0 w-[min(52rem,96vw)] max-h-[90dvh]">
+  <div class="flex flex-col max-h-[90dvh]">
+    <div class="px-4 py-3 border-b border-slate-700 flex items-center justify-between"><div><h2 class="text-sm font-mono font-semibold">🪄 Choose model(s)</h2><p class="text-[10px] text-slate-400">Tick one model, or several to send the same prompt to each and compare answers side by side. Prices are indicative USD per 1M tokens.</p></div><button id="model-close" class="tb text-lg" title="Close">×</button></div>
+    <div class="px-4 pt-3"><input id="model-filter" class="fld" placeholder="Filter models…" /></div>
+    <div id="model-body" class="flex-1 overflow-y-auto p-4 space-y-4"></div>
+    <div class="px-4 py-3 border-t border-slate-700 space-y-2">
+      <div class="grid grid-cols-2 gap-2">
+        <label class="text-[10px] font-mono text-slate-400">Temperature (blank = model default)<input id="set-temp" type="number" step="0.1" min="0" max="2" class="fld mt-1" placeholder="default" /></label>
+        <label class="text-[10px] font-mono text-slate-400">Max output tokens (blank = default)<input id="set-max" type="number" step="256" min="1" class="fld mt-1" placeholder="default" /></label>
+      </div>
+      <div id="model-summary" class="text-[11px] font-mono text-slate-300"></div>
+      <div class="flex justify-end"><button id="model-done" class="px-4 py-1.5 rounded-lg bg-sky-500 text-slate-950 text-xs font-semibold">Done</button></div>
+    </div>
   </div>
 </dialog>
+
 
 <script type="module" src="./js/studio.js"></script>
 </body>

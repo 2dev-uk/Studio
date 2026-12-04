@@ -1,7 +1,7 @@
-const CACHE = '2dev-studio-v2';
+const CACHE = '2dev-studio-v3';
 const ASSETS = ['./', './index.html', './legacy.html', './styles.css', './manifest.json', './icons/icon.svg',
   './js/app.js', './js/lineage-engine.js', './js/storage-driver.js', './js/task-driver.js', './js/model-adapter.js',
-  './js/studio.js', './js/connectors.js', './js/vault.js', './js/sigv4.js'];
+  './js/studio.js', './js/connectors.js', './js/securevault.js', './js/icons.js', './js/models.js', './js/sigv4.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

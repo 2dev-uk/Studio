@@ -1,10 +1,12 @@
 // 2Dev Studio: chat workspace whose integrations are all drivers behind a permission-gated ConnectorManager.
-import { Vault } from './vault.js';
+import { SecureVault, MIN_PASSPHRASE } from './securevault.js';
+import { vendorLogo, CATEGORY_ICONS } from './icons.js';
 import { ConnectorManager, CATEGORIES } from './connectors.js';
 import { DEFAULT_GEMINI_MODEL } from './model-adapter.js';
+import { isChatModel, modelInfo, estimateCost, fmtUsd, fmtTokens, SUGGESTED, PRICING_LINKS } from './models.js';
 
 const $ = (id) => document.getElementById(id);
-const vault = new Vault();
+const vault = new SecureVault();
 const mgr = new ConnectorManager({ vault });
 const LEGACY_KEY = '2dev_proto05_byok_key';
 const PREFS_KEY = '2dev:prefs:v1';
@@ -54,6 +56,26 @@ function actionsHtml(m) {
     <button class="act" data-a="reset" title="End context here and revert files to this point">↺ Reset here</button>
   </div>`;
 }
+// Pinned box: every AI reply (or manual edit) becomes a new version; older versions stay viewable.
+const vers = (m) => (m.versions ||= [{ text: m.text, time: m.time, by: m.by, prompt: m.lastPrompt || '' }]);
+function addVersion(m, text, by, prompt) {
+  vers(m).push({ text, time: time(), by, prompt: prompt || '' });
+  Object.assign(m, { vi: undefined, text, parts: [{ text }], time: time(), by });
+}
+const shownText = (m) => m.pinned ? vers(m)[m.vi ?? vers(m).length - 1].text : m.text;
+function pinnedHtml(m) {
+  const vs = vers(m), vi = m.vi ?? vs.length - 1, v = vs[vi], latest = vi === vs.length - 1;
+  const body = m.editing
+    ? `<textarea data-draft class="fld !font-sans !text-sm" rows="10">${esc(m.draft ?? v.text)}</textarea><div class="flex gap-2"><button class="act on" data-a="vsave">Save as new version</button><button class="act" data-a="vcancel">Cancel</button></div>`
+    : m.json ? `<pre class="font-mono text-[11px] text-emerald-300 bg-[#05080f] border border-slate-800 rounded-xl p-3 max-h-72 overflow-auto whitespace-pre-wrap">${esc(JSON.stringify({ current: vi + 1, versions: vs.map((x, i) => ({ version: i + 1, ...x })) }, null, 2))}</pre>`
+    : `<div class="md-render text-sm text-slate-100">${v.text ? md(v.text) : '<span class="text-slate-500">Empty: edit it, or ask the AI to write here.</span>'}</div>`;
+  return `<div class="flex flex-wrap items-center gap-1.5"><span class="text-[11px] font-mono text-amber-300">📌 Live box</span>
+      <button class="act" data-a="vback" ${vi > 0 ? '' : 'disabled'} title="Previous version">◀ Back</button><span class="text-[10px] font-mono text-slate-400">v${vi + 1}/${vs.length}</span><button class="act" data-a="vfwd" ${latest ? 'disabled' : ''} title="Next version">▶</button>
+      <div class="flex-1"></div><button class="act ${m.json ? 'on' : ''}" data-a="vjson" title="Show all versions as JSON">{ } JSON</button><button class="act" data-a="vedit">✎ Edit</button></div>
+    ${latest ? '' : `<div class="text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg px-2 py-1 flex items-center gap-2">Viewing an older version <button class="act" data-a="vrestore">↩ Restore as new version</button></div>`}
+    ${body}
+    <div class="text-[10px] font-mono text-emerald-400/80">${esc((v.by || 'AI').toUpperCase())} · ${v.time}${v.prompt ? ` · “${esc(v.prompt.slice(0, 60))}”` : ''}</div>`;
+}
 function bubbleEl(m) {
   const el = document.createElement('div');
   el.dataset.id = m.id;
@@ -63,6 +85,19 @@ function bubbleEl(m) {
     el.innerHTML = `<div class="md-render text-sm text-slate-100">${md(m.text)}${imgs}</div>
       ${m.fileNames?.length ? `<div class="text-[10px] font-mono text-sky-300/75">📎 ${esc(m.fileNames.join(', '))}</div>` : ''}
       <div class="text-[10px] font-mono text-sky-300/75 text-right">USER · ${m.time}</div>${actionsHtml(m)}`;
+  } else if (m.role === 'model' && m.variants) {
+    el.className = 'self-stretch w-full bg-[#1e293b] border border-slate-700 rounded-2xl px-3 py-2.5 space-y-2';
+    el.innerHTML = `<div class="text-[10px] font-mono text-slate-400">Compare ${m.variants.length} models · the highlighted answer is what later turns see as context</div>
+      <div class="grid gap-2 ${m.variants.length > 1 ? 'md:grid-cols-2' : ''} ${m.variants.length > 2 ? 'xl:grid-cols-3' : ''}">${m.variants.map((v, i) => `
+      <div class="min-w-0 rounded-xl border ${m.chosen === i ? 'border-sky-500/60 bg-sky-500/5' : 'border-slate-700'} p-2.5 space-y-1.5">
+        <div class="flex items-center gap-1.5">${vendorLogo(v.type, 18)}<div class="min-w-0 flex-1"><div class="text-[11px] font-mono truncate">${esc(v.model)}</div><div class="text-[9px] font-mono text-slate-500 truncate">${esc(v.by)}</div></div></div>
+        ${v.error ? `<div class="text-xs text-rose-300 font-mono break-words">${esc(v.error)}</div>` : `<div class="md-render text-sm text-slate-100 break-words">${md(v.text)}</div>`}
+        <div class="text-[10px] font-mono text-slate-400">${v.error ? 'failed' : `${v.usage?.in ?? '--'} in / ${v.usage?.out ?? '--'} out · ${v.ms ?? '--'} ms · ${v.cost == null ? 'cost n/a' : '≈ ' + fmtUsd(v.cost)}`}</div>
+        ${v.error ? '' : `<div class="flex gap-1"><button class="act ${m.chosen === i ? 'on' : ''}" data-a="usev" data-vi="${i}">${m.chosen === i ? '✓ In context' : 'Use as context'}</button><button class="act" data-a="copyv" data-vi="${i}">Copy</button></div>`}
+      </div>`).join('')}</div><div class="text-[10px] font-mono text-emerald-400/80">${m.time}</div>`;
+  } else if (m.role === 'model' && m.pinned && !m.variants) {
+    el.className = 'self-start w-full max-w-[96%] bg-[#1e293b] border border-amber-500/50 rounded-2xl rounded-bl-sm px-3.5 py-2.5 space-y-1.5';
+    el.innerHTML = pinnedHtml(m) + actionsHtml(m);
   } else if (m.role === 'model') {
     el.className = 'self-start w-full max-w-[94%] bg-[#1e293b] border rounded-2xl rounded-bl-sm px-3.5 py-2.5 space-y-1.5 ' + (m.pinned ? 'border-amber-500/50' : 'border-slate-700');
     el.innerHTML = `${m.pinned && m.lastPrompt ? `<div class="text-[10px] font-mono text-sky-300/80 truncate">↳ ${esc(m.lastPrompt)}</div>` : ''}
@@ -104,13 +139,22 @@ $('chat-log').addEventListener('click', (e) => {
   const btn = e.target.closest('button[data-a]'); if (!btn) return;
   const id = +btn.closest('[data-id]').dataset.id;
   const idx = state.history.findIndex((m) => m.id === id), m = state.history[idx];
-  if (btn.dataset.a === 'copy') { copyText(m.text); btn.textContent = 'Copied!'; setTimeout(renderAll, 1000); }
+  if (btn.dataset.a === 'usev') { const v = m.variants[+btn.dataset.vi]; if (v?.text) { m.text = v.text; m.parts = [{ text: v.text }]; m.by = v.by; m.chosen = +btn.dataset.vi; renderAll(); } }
+  else if (btn.dataset.a === 'copyv') { copyText(m.variants[+btn.dataset.vi].text); btn.textContent = 'Copied!'; setTimeout(renderAll, 1000); }
+  else if (btn.dataset.a === 'vback') { m.vi = Math.max(0, (m.vi ?? vers(m).length - 1) - 1); renderAll(); }
+  else if (btn.dataset.a === 'vfwd') { const n = (m.vi ?? vers(m).length - 1) + 1; m.vi = n >= vers(m).length - 1 ? undefined : n; renderAll(); }
+  else if (btn.dataset.a === 'vjson') { m.json = !m.json; renderAll(); }
+  else if (btn.dataset.a === 'vedit') { m.editing = true; m.json = false; m.draft = shownText(m); renderAll(); }
+  else if (btn.dataset.a === 'vcancel') { m.editing = false; m.draft = undefined; renderAll(); }
+  else if (btn.dataset.a === 'vsave') { if (m.draft !== undefined && m.draft !== m.text) addVersion(m, m.draft, 'You', 'manual edit'); m.editing = false; m.draft = undefined; renderAll(); }
+  else if (btn.dataset.a === 'vrestore') { addVersion(m, shownText(m), 'You', `restored v${(m.vi ?? 0) + 1}`); renderAll(); }
+  else if (btn.dataset.a === 'copy') { copyText(shownText(m)); btn.textContent = 'Copied!'; setTimeout(renderAll, 1000); }
   else if (btn.dataset.a === 'export') exportMsg(m);
   else if (btn.dataset.a === 'pin') {
     const was = m.pinned;
     state.history.forEach((x) => { x.pinned = false; });
     state.pinnedId = null;
-    if (!was) { m.pinned = true; state.pinnedId = m.id; }
+    if (!was) { m.pinned = true; state.pinnedId = m.id; vers(m); }
     renderAll();
   } else if (btn.dataset.a === 'reset') {
     if (state.busy) state.abort?.abort();
@@ -122,6 +166,16 @@ $('chat-log').addEventListener('click', (e) => {
     renderTray(); renderAll();
   }
 });
+
+$('chat-log').addEventListener('input', (e) => {
+  if (e.target.dataset.draft === undefined) return;
+  const m = state.history.find((x) => x.id === +e.target.closest('[data-id]').dataset.id); if (m) m.draft = e.target.value;
+});
+$('new-doc').onclick = () => {
+  state.history.forEach((x) => { x.pinned = false; });
+  const m = { id: state.nextId++, role: 'model', text: '', parts: [{ text: '' }], pinned: true, by: 'You', time: time(), editing: true, draft: '' };
+  state.history.push(m); state.pinnedId = m.id; vers(m); renderAll();
+};
 
 /* ---------- Composer: rich text -> markdown ---------- */
 const editor = $('editor');
@@ -257,44 +311,99 @@ $('btn-mic').onclick = () => {
 
 /* ---------- AI selection ---------- */
 function aiOptions() { return mgr.available('chat'); }
-function currentAi() {
+// Every selected (connector, model) pair that can currently run; falls back to the first AI connector.
+function targets() {
   const opts = aiOptions();
-  return opts.find(o => o.id === prefs.ai) || opts[0] || null;
+  const sel = (prefs.selected || []).map(t => ({ ai: opts.find(o => o.id === t.conn), model: t.model })).filter(t => t.ai && isChatModel(t.ai.type, t.model));
+  if (sel.length) return sel;
+  const ai = opts.find(o => o.id === prefs.ai) || opts[0];
+  return ai ? [{ ai, model: prefs.models?.[ai.id] || DEFAULT_MODELS[ai.type] || '' }] : [];
 }
-function modelId(ai) { return $('ai-model').value.trim() || DEFAULT_MODELS[ai.type] || ''; }
+const currentAi = () => targets()[0]?.ai || null;
+const chatSettings = () => ({ ...(prefs.temp !== '' && prefs.temp != null ? { temperature: Number(prefs.temp) } : {}), ...(prefs.maxTok ? { maxTokens: Number(prefs.maxTok) } : {}) });
 function renderAi() {
-  const opts = aiOptions(), ai = currentAi();
-  $('ai-none').classList.toggle('hidden', !!opts.length);
-  $('ai-row').classList.toggle('hidden', !opts.length);
-  $('ai-conn').innerHTML = opts.map(o => `<option value="${esc(o.id)}" ${ai && o.id === ai.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('');
-  if (ai) {
-    $('ai-model').value = prefs.models?.[ai.id] || '';
-    $('ai-model').placeholder = DEFAULT_MODELS[ai.type] || 'Model ID';
-  }
-  $('ai-load').disabled = !ai || !mgr.can(ai.id, 'models').ok;
-  $('ai-load').classList.toggle('opacity-40', $('ai-load').disabled);
+  const t = targets();
+  $('ai-none').classList.toggle('hidden', !!t.length);
+  if (!t.length) { $('model-logo').innerHTML = ''; $('model-name').textContent = 'No model'; }
+  else if (t.length === 1) { $('model-logo').innerHTML = vendorLogo(t[0].ai.type, 18); $('model-name').textContent = t[0].model || 'default'; $('btn-model').title = `${t[0].ai.name} · ${t[0].model}: click to change`; }
+  else { $('model-logo').innerHTML = t.slice(0, 3).map(x => vendorLogo(x.ai.type, 18)).join(''); $('model-name').textContent = `${t.length} models`; $('btn-model').title = t.map(x => `${x.ai.name} · ${x.model}`).join('\n'); }
   syncSend();
 }
-$('ai-conn').onchange = (e) => { prefs.ai = e.target.value; savePrefs(); renderAi(); };
-$('ai-model').onchange = () => { const ai = currentAi(); if (!ai) return; (prefs.models ||= {})[ai.id] = $('ai-model').value.trim(); savePrefs(); };
-$('ai-load').onclick = async () => {
-  const ai = currentAi(); if (!ai) return;
-  try {
-    const list = await mgr.call(ai.id, 'models');
-    $('ai-models').innerHTML = list.map(m => `<option value="${esc(m)}"></option>`).join('');
-    $('ai-load').textContent = `${list.length} models ✓`; setTimeout(() => { $('ai-load').textContent = 'Load models'; }, 1800);
-  } catch (e) { addError(e.message); }
-};
+
+const dlg = $('model-dlg');
+const isSel = (conn, model) => (prefs.selected || []).some(t => t.conn === conn && t.model === model);
+function modelRow(ai, id) {
+  const info = modelInfo(ai.type, id), on = isSel(ai.id, id) || (!(prefs.selected || []).length && targets()[0]?.ai.id === ai.id && targets()[0]?.model === id);
+  const tags = info ? [`In ${fmtUsd(info.in)} · Out ${fmtUsd(info.out)} /1M`, `Context ${fmtTokens(info.ctx)}`, `Max out ${fmtTokens(info.max)}`, info.vision ? '👁 images' : 'text only', info.reasoning ? '🧠 reasoning' : ''].filter(Boolean) : [];
+  return `<label class="flex items-start gap-2 p-2 rounded-lg border ${on ? 'border-sky-500/60 bg-sky-500/5' : 'border-slate-700'} cursor-pointer">
+    <input type="checkbox" class="sw mt-0.5" data-conn="${esc(ai.id)}" data-model="${esc(id)}" ${on ? 'checked' : ''} />
+    <div class="min-w-0"><div class="text-xs font-mono break-all">${esc(id)}</div>
+    ${info ? `<div class="text-[10px] font-mono text-slate-400">${tags.join(' · ')}</div><div class="text-[10px] text-slate-500">${esc(info.note || '')}</div>` : '<div class="text-[10px] text-slate-500">Pricing and limits not listed: check your provider.</div>'}</div></label>`;
+}
+let dlgMsg = '';
+const opts0 = (id) => mgr.driverOf(id)?.type;
+function renderModelDialog() {
+  const q = $('model-filter').value.trim().toLowerCase(), keep = $('model-body').scrollTop;
+  $('model-body').innerHTML = aiOptions().map(ai => {
+    const ids = [...new Set([...(prefs.known?.[ai.id] || []), ...(SUGGESTED[ai.type] || []), ...(prefs.selected || []).filter(t => t.conn === ai.id).map(t => t.model)])].filter(id => isChatModel(ai.type, id) && (!q || id.toLowerCase().includes(q)));
+    const link = PRICING_LINKS[ai.type];
+    return `<section data-section="${esc(ai.id)}"><div class="flex items-center gap-2 mb-1.5">${vendorLogo(ai.type, 22)}<h3 class="text-xs font-mono font-semibold flex-1 truncate">${esc(ai.name)}</h3>
+      ${link ? `<a class="text-[10px] underline text-sky-300" target="_blank" rel="noopener" href="${link}">Pricing ↗</a>` : ''}
+      <button data-load="${esc(ai.id)}" class="act !text-[10px]" ${mgr.can(ai.id, 'models').ok ? '' : 'disabled'}>Load live list</button></div>
+      <div class="space-y-1.5">${ids.map(id => modelRow(ai, id)).join('') || '<div class="text-[11px] text-slate-500">No match.</div>'}</div>
+      <div class="flex gap-2 mt-1.5"><input class="fld" data-custom="${esc(ai.id)}" placeholder="Other model ID…" /><button data-add="${esc(ai.id)}" class="act !text-xs shrink-0">Add</button></div></section>`;
+  }).join('') || '<div class="text-xs text-amber-300">No AI connector is active. Open Connections first.</div>';
+  $('model-body').scrollTop = keep;
+  $('set-temp').value = prefs.temp ?? ''; $('set-max').value = prefs.maxTok ?? '';
+  renderModelSummary();
+}
+function renderModelSummary() {
+  const t = targets(), { included, sysTokens } = selectTurns();
+  const tokensIn = sysTokens + included.reduce((n, m) => n + turnTokens(m), 0);
+  const costs = t.map(x => estimateCost(modelInfo(x.ai.type, x.model), tokensIn, 0));
+  const known = costs.filter(c => c != null), total = known.reduce((a, b) => a + b, 0);
+  $('model-summary').innerHTML = `${t.length ? `Sending to <b>${t.length}</b> model${t.length > 1 ? 's' : ''}${t.length > 1 ? ': your prompt and context are sent once to each, so cost is multiplied' : ''}.` : 'No model selected.'}
+    <br><span class="text-slate-400">Next message ≈ ${tokensIn.toLocaleString()} input tokens → ${known.length ? `≈ ${fmtUsd(total)} input cost${known.length < t.length ? ' (some models unpriced)' : ''}` : 'cost unknown'}, plus output at each model's rate.</span>
+    ${dlgMsg ? `<br><span class="text-rose-300">${esc(dlgMsg)}</span>` : ''}`;
+}
+const openModelDialog = () => { dlgMsg = ''; $('model-filter').value = ''; renderModelDialog(); dlg.showModal(); };
+$('btn-wizard').onclick = $('btn-model').onclick = openModelDialog;
+$('model-close').onclick = $('model-done').onclick = () => dlg.close();
+dlg.addEventListener('close', () => { renderAi(); renderGauge(); });
+$('model-filter').oninput = renderModelDialog;
+$('set-temp').onchange = () => { const v = $('set-temp').value.trim(); prefs.temp = v === '' ? '' : Math.min(2, Math.max(0, Number(v))); savePrefs(); renderModelDialog(); };
+$('set-max').onchange = () => { const v = Math.floor(Number($('set-max').value)); prefs.maxTok = v > 0 ? v : ''; savePrefs(); renderModelDialog(); };
+$('model-body').addEventListener('change', (e) => {
+  const c = e.target.closest('input[data-conn]'); if (!c) return;
+  // The first explicit choice replaces the implicit default selection.
+  if (!(prefs.selected || []).length) prefs.selected = targets().map(x => ({ conn: x.ai.id, model: x.model }));
+  const rest = prefs.selected.filter(t => !(t.conn === c.dataset.conn && t.model === c.dataset.model));
+  prefs.selected = c.checked ? [...rest, { conn: c.dataset.conn, model: c.dataset.model }] : rest;
+  savePrefs(); c.closest('label').classList.toggle('border-sky-500/60', c.checked); renderModelSummary();
+});
+$('model-body').addEventListener('click', async (e) => {
+  const load = e.target.closest('[data-load]'), add = e.target.closest('[data-add]');
+  if (load) {
+    load.textContent = 'Loading…';
+    try { (prefs.known ||= {})[load.dataset.load] = await mgr.call(load.dataset.load, 'models'); savePrefs(); dlgMsg = ''; }
+    catch (err) { dlgMsg = err.message; }
+    renderModelDialog();
+  } else if (add) {
+    const id = add.dataset.add, v = add.parentElement.querySelector('input').value.trim(); if (!v) return;
+    if (!isChatModel(opts0(id), v)) { dlgMsg = `${v} is not a text-chat model (speech, image or embedding models cannot answer chat).`; renderModelDialog(); return; }
+    ((prefs.known ||= {})[id] ||= []).includes(v) || prefs.known[id].push(v); savePrefs(); renderModelDialog();
+  }
+});
 
 /* ---------- Context budget ---------- */
 const estimate = (parts = []) => parts.reduce((n, p) => n + (p.inlineData ? 800 : Math.ceil((p.text || '').length / 4)), 0);
-const systemPrompt = () => $('canvas').value.trim() ? `${SYSTEM}\n\nThe user's working document (canvas):\n"""\n${$('canvas').value}\n"""` : SYSTEM;
+const systemPrompt = () => SYSTEM;
 const windowSize = () => Number($('win').value);
 const turnTokens = (m) => estimate(m.parts || [{ text: m.text }]);
 
 // Newest turns that fit the window; the pinned reply and the latest turn are always kept.
 function selectTurns() {
-  const turns = state.history.filter(m => m.role === 'user' || m.role === 'model');
+  const turns = state.history.filter(m => (m.role === 'user' || m.role === 'model') && (m.role === 'user' || m.text));
   const sysTokens = Math.ceil(systemPrompt().length / 4);
   let budget = windowSize() - sysTokens - 1024; // headroom for the reply
   const keep = new Set();
@@ -315,13 +424,11 @@ function renderGauge() {
   $('g-pin').style.width = Math.min(100, pin / w * 100) + '%';
   $('g-turn').style.width = Math.min(100 - pin / w * 100, turns / w * 100) + '%';
   $('n-pin').textContent = pin.toLocaleString(); $('n-turn').textContent = turns.toLocaleString();
+  $('word-count').textContent = state.history.filter(m => m.role === 'user' || m.role === 'model').reduce((n, m) => n + String(m.text || '').trim().split(/\s+/).filter(Boolean).length, 0).toLocaleString();
   $('n-free').textContent = `Free ${Math.max(0, w - pin - turns).toLocaleString()}`;
 }
-const canvas = { etag: 1 };
-const bumpEtag = () => { canvas.etag++; $('etag').textContent = `etag 0x${canvas.etag.toString(16)}`; };
 $('win').value = prefs.win || '32768';
 $('win').onchange = () => { prefs.win = $('win').value; savePrefs(); renderGauge(); };
-$('canvas').addEventListener('input', () => { bumpEtag(); renderGauge(); });
 
 /* ---------- Chat request ---------- */
 function telemetry(r, bytes) {
@@ -331,8 +438,8 @@ function telemetry(r, bytes) {
   if (r.raw !== undefined) $('raw-json').textContent = typeof r.raw === 'string' ? r.raw : JSON.stringify(r.raw, null, 2);
 }
 async function send(rawText) {
-  const ai = currentAi();
-  if (!ai) { addError('No AI connector available: open Connections, add a key and allow “Chat completions”.'); return; }
+  const ts = targets();
+  if (!ts.length) { addError('No AI connector available: open Connections, add a key and allow “Chat completions”.'); return; }
   const images = rawText === undefined ? composerImages() : [];
   const text = rawText === undefined ? composerText() : rawText;
   const outbound = text === 'Test Markdown'
@@ -357,14 +464,32 @@ async function send(rawText) {
   renderAll();
 
   state.busy = true; state.abort = new AbortController(); syncSend();
+  const run = async ({ ai, model }) => {
+    const r = await mgr.call(ai.id, 'chat', { contents, system: systemPrompt(), model, ...chatSettings(), signal: state.abort.signal });
+    return { r, ai, model };
+  };
   try {
-    const r = await mgr.call(ai.id, 'chat', { contents, system: systemPrompt(), model: modelId(ai), signal: state.abort.signal });
-    telemetry(r, r.bytes);
-    $('st-tok').textContent = `${r.usage.in ?? '--'} / ${r.usage.out ?? '--'}`;
-    if (!state.history.includes(userMsg)) return; // reset away while waiting
-    const live = state.history.find((m) => m.id === state.pinnedId);
-    if (live) { Object.assign(live, { text: r.text, parts: [{ text: r.text }], time: time(), lastPrompt: userMsg.text, by: ai.name }); state.history.push(state.history.splice(state.history.indexOf(live), 1)[0]); }
-    else state.history.push({ id: state.nextId++, role: 'model', text: r.text, parts: [{ text: r.text }], time: time(), by: ai.name });
+    if (ts.length === 1) {
+      const { r, ai } = await run(ts[0]);
+      telemetry(r, r.bytes);
+      $('st-tok').textContent = `${r.usage.in ?? '--'} / ${r.usage.out ?? '--'}`;
+      if (!state.history.includes(userMsg)) return; // reset away while waiting
+      const live = state.history.find((m) => m.id === state.pinnedId);
+      if (live) { addVersion(live, r.text, ai.name, userMsg.text); live.lastPrompt = userMsg.text; state.history.push(state.history.splice(state.history.indexOf(live), 1)[0]); }
+      else state.history.push({ id: state.nextId++, role: 'model', text: r.text, parts: [{ text: r.text }], time: time(), by: ai.name });
+    } else {
+      const results = await Promise.allSettled(ts.map(run));
+      if (!state.history.includes(userMsg)) return;
+      const variants = results.map((x, i) => {
+        const { ai, model } = ts[i], base = { type: ai.type, by: ai.name, model };
+        if (x.status === 'rejected') return x.reason?.name === 'AbortError' ? { ...base, error: 'Cancelled' } : { ...base, error: x.reason?.message || 'Request failed' };
+        const r = x.value.r;
+        return { ...base, text: r.text, usage: r.usage, ms: r.ms, cost: estimateCost(modelInfo(ai.type, model), r.usage.in, r.usage.out) };
+      });
+      const first = variants.findIndex(v => !v.error), ok = first >= 0;
+      if (ok) { const okRes = results.find(x => x.status === 'fulfilled'); telemetry(okRes.value.r, okRes.value.r.bytes); $('st-tok').textContent = `${variants[first].usage.in ?? '--'} / ${variants[first].usage.out ?? '--'}`; }
+      state.history.push({ id: state.nextId++, role: 'model', variants, chosen: ok ? first : -1, text: ok ? variants[first].text : '(no model answered)', parts: [{ text: ok ? variants[first].text : '(no model answered)' }], by: ok ? variants[first].by : 'AI', time: time() });
+    }
     renderAll();
   } catch (err) {
     if (err.name === 'AbortError') $('st-http').textContent = 'CANCELLED';
@@ -376,26 +501,6 @@ function onSendClick() {
   if (hasPayload()) send();
 }
 $('btn-send').onclick = onSendClick;
-
-/* ---------- Canvas AI write (CAS-guarded) ---------- */
-let pendingAi = '';
-function applyCanvas(text) { $('canvas').value = text; bumpEtag(); renderGauge(); }
-$('canvas-go').onclick = async () => {
-  const ai = currentAi(); if (!ai) { addError('No AI connector available for canvas writes.'); return; }
-  const ask = $('canvas-ask').value.trim(); if (!ask) return;
-  const etag = canvas.etag, doc = $('canvas').value;
-  $('canvas-go').disabled = true; $('canvas-go').textContent = '…';
-  try {
-    const r = await mgr.call(ai.id, 'chat', { model: modelId(ai), system: 'You edit documents. Return only the complete revised document in Markdown, no commentary.',
-      contents: [{ role: 'user', parts: [{ text: `Document:\n"""\n${doc}\n"""\n\nInstruction: ${ask}` }] }] });
-    if (canvas.etag === etag) applyCanvas(r.text);
-    else { pendingAi = r.text; $('cf-mine').textContent = $('canvas').value; $('cf-ai').textContent = r.text; $('conflict').showModal(); }
-  } catch (e) { addError(e.message); }
-  finally { $('canvas-go').disabled = false; $('canvas-go').textContent = 'AI write'; }
-};
-$('cf-keep').onclick = () => $('conflict').close();
-$('cf-force').onclick = () => { applyCanvas(pendingAi); $('conflict').close(); };
-$('cf-branch').onclick = () => { applyCanvas(`${$('canvas').value}\n\n---\n<!-- AI branch -->\n${pendingAi}`); $('conflict').close(); };
 
 /* ---------- Connected actions (every one is permission-gated) ---------- */
 function actionList() {
@@ -453,7 +558,7 @@ function cardHtml(i) {
   const r = e?.remote, note = testNotes.get(i.id);
   return `<details data-id="${esc(i.id)}" class="bg-[#1e293b]/70 border border-slate-700 rounded-xl" ${openCards.has(i.id) ? 'open' : ''}>
     <summary class="flex items-center gap-2 px-3 py-2.5 cursor-pointer list-none">
-      <span class="flex-1 text-sm font-semibold truncate">${esc(i.name)}</span>${status}
+      ${vendorLogo(i.type)}<span class="flex-1 text-sm font-semibold truncate">${esc(i.name)}</span>${status}
       <input type="checkbox" class="sw" data-enable ${e?.enabled ? 'checked' : ''} ${configured ? '' : 'disabled'} title="Master switch: off means no API calls" />
     </summary>
     <div class="px-3 pb-3 space-y-2.5 border-t border-slate-700/70 pt-2.5">
@@ -469,12 +574,45 @@ function cardHtml(i) {
       <div><div class="text-[10px] font-mono uppercase tracking-wider text-slate-400 border-b border-slate-700/70 pb-1 mb-1">App permissions</div>${caps}</div>
     </div></details>`;
 }
+const VAULT_MODES = { device: 'Encrypted · device key', passphrase: 'Encrypted · passphrase', none: 'Not encrypted (IndexedDB unavailable)' };
+let vaultMsg = '';
+function vaultBarHtml() {
+  const m = vault.mode, inp = (ph) => `<input id="vault-pass" type="password" autocomplete="off" class="fld" placeholder="${ph}" />`;
+  let body;
+  if (vault.locked) body = `<p class="text-[11px] text-amber-300">Locked. Keys stay encrypted and no connector can be used until you unlock.</p>${inp('Passphrase')}<div class="flex flex-wrap gap-2"><button data-vact="unlock" class="px-3 py-1.5 rounded-lg bg-sky-500 text-slate-950 text-xs font-semibold">Unlock</button><button data-vact="reset" class="act !text-xs hover:!text-rose-300">Forgot? Erase keys</button></div>`;
+  else if (vault.keyLost) body = `<p class="text-[11px] text-rose-300">The device key is gone (browser data was cleared), so saved keys cannot be decrypted.</p><button data-vact="reset" class="act !text-xs hover:!text-rose-300">Erase unreadable keys</button>`;
+  else if (m === 'passphrase') body = `<div class="flex flex-wrap gap-2"><button data-vact="lock" class="act !text-xs">Lock now</button><button data-vact="remove-pass" class="act !text-xs">Switch to device key</button></div>${inp(`New passphrase (min ${MIN_PASSPHRASE}) to change`)}<button data-vact="set-pass" class="act !text-xs">Change passphrase</button>`;
+  else body = `<p class="text-[11px] text-slate-400">${m === 'device' ? 'Keys are encrypted with a non-extractable key held by this browser. Add a passphrase for stronger protection: nothing can decrypt them until you unlock.' : 'This browser cannot encrypt, so keys are stored as plain text.'}</p>${m === 'device' ? inp(`Passphrase (min ${MIN_PASSPHRASE})`) + '<button data-vact="set-pass" class="act !text-xs">Protect with passphrase</button>' : ''}`;
+  return `<section id="vault-bar" class="bg-[#1e293b]/70 border border-slate-700 rounded-xl p-3 space-y-2"><h3 class="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-400">${VAULT_ICON}Key vault <span class="ml-auto ${m === 'none' ? 'text-rose-300' : 'text-emerald-300'}">${VAULT_MODES[m]}</span></h3>${body}<div class="text-[11px] font-mono text-rose-300">${esc(vaultMsg)}</div></section>`;
+}
+const VAULT_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>';
+let idleTimer;
+function armAutoLock() {
+  clearTimeout(idleTimer);
+  if (vault.mode === 'passphrase' && !vault.locked) idleTimer = setTimeout(async () => { await vault.lock(); renderConnectors(); setPanel(true); }, 15 * 60 * 1000);
+}
+['pointerdown', 'keydown'].forEach(ev => addEventListener(ev, armAutoLock, { passive: true }));
+$('conn-body').addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-vact]'); if (!b) return;
+  e.stopImmediatePropagation();
+  const pass = $('vault-pass')?.value || '';
+  vaultMsg = '';
+  try {
+    if (b.dataset.vact === 'unlock') await vault.unlock(pass);
+    else if (b.dataset.vact === 'set-pass') await vault.setPassphrase(pass);
+    else if (b.dataset.vact === 'remove-pass') await vault.removePassphrase();
+    else if (b.dataset.vact === 'lock') await vault.lock();
+    else if (b.dataset.vact === 'reset' && confirm('Permanently erase all saved keys?')) await vault.reset();
+  } catch (err) { vaultMsg = err.message; }
+  armAutoLock(); renderConnectors(); renderStorageNote();
+}, true);
 function renderConnections() {
-  const inst = mgr.instances(), parts = [];
+  if (vault.locked) { $('conn-body').innerHTML = vaultBarHtml(); return; }
+  const inst = mgr.instances(), parts = [vaultBarHtml()];
   for (const [cat, label] of Object.entries(CATEGORIES)) {
     const items = inst.filter(i => i.driver.category === cat);
     if (!items.length && cat !== 'custom') continue;
-    parts.push(`<section><h3 class="text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">${label}</h3><div class="space-y-2">${items.map(cardHtml).join('')}</div>
+    parts.push(`<section><h3 class="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">${CATEGORY_ICONS[cat] || ''}${label}</h3><div class="space-y-2">${items.map(cardHtml).join('')}</div>
       ${cat === 'custom' ? '<button data-act="add-custom" class="mt-2 act !text-xs">+ Add custom API</button>' : ''}</section>`);
   }
   $('conn-body').innerHTML = parts.join('');
@@ -510,12 +648,12 @@ $('close-conn').onclick = $('conn-overlay').onclick = () => setPanel(false);
 
 function renderPill() {
   const n = mgr.instances().filter(i => mgr.isConfigured(i.id) && i.entry.enabled).length;
-  $('vault-dot').className = 'w-2 h-2 rounded-full ' + (n ? 'bg-emerald-400' : 'bg-amber-400');
-  $('vault-text').textContent = n ? `${n} connection${n > 1 ? 's' : ''} active` : 'Connect a key';
+  $('vault-dot').className = 'w-2 h-2 rounded-full ' + (vault.locked ? 'bg-rose-400' : n ? 'bg-emerald-400' : 'bg-amber-400');
+  $('vault-text').textContent = vault.locked ? 'Vault locked' : n ? `${n} connection${n > 1 ? 's' : ''} active` : 'Connect a key';
 }
 async function renderStorageNote() {
   let p = null; try { p = await navigator.storage?.persisted?.(); } catch { /* unsupported */ }
-  $('storage-note').textContent = `Stored in localStorage with an IndexedDB backup · persistent storage ${p ? 'granted: the browser will not evict keys' : 'not granted (browser may evict under pressure)'}.`;
+  $('storage-note').textContent = `${VAULT_MODES[vault.mode]} · stored in localStorage with an IndexedDB backup · persistent storage ${p ? 'granted: the browser will not evict keys' : 'not granted (browser may evict under pressure)'}.`;
 }
 
 function renderConnectors() { renderAi(); renderActions(); renderPill(); renderConnections(); renderGauge(); }
@@ -531,10 +669,11 @@ async function boot() {
   await vault.init();
   try { // pick up a key stored by prototype 05
     const legacy = localStorage.getItem(LEGACY_KEY) || sessionStorage.getItem(LEGACY_KEY);
-    if (legacy && !vault.get('gemini')) mgr.save('gemini', { credentials: { apiKey: legacy }, remember: !!localStorage.getItem(LEGACY_KEY) });
+    if (legacy && !vault.locked && !vault.get('gemini')) mgr.save('gemini', { credentials: { apiKey: legacy }, remember: !!localStorage.getItem(LEGACY_KEY) });
     localStorage.removeItem(LEGACY_KEY); sessionStorage.removeItem(LEGACY_KEY);
   } catch { /* storage blocked */ }
-  renderConnectors(); renderAll(); syncSend(); renderStorageNote();
+  renderConnectors(); renderAll(); syncSend(); renderStorageNote(); armAutoLock();
+  if (vault.locked || vault.keyLost) setPanel(true);
 }
 boot();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(() => {});
