@@ -1,5 +1,6 @@
 // Plain-text extraction from .docx (a zip of XML) with no dependencies.
 const dec = new TextDecoder();
+const MAX_ENTRY_BYTES = 200 * 1024 * 1024; // declared size of one unpacked entry: stops the obvious zip bombs
 
 export async function unzipEntry(buf, name) {
   const b = new Uint8Array(buf), v = new DataView(b.buffer, b.byteOffset, b.byteLength);
@@ -10,6 +11,7 @@ export async function unzipEntry(buf, name) {
   for (let n = v.getUint16(e + 10, true); n > 0; n--) {
     const method = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), nameLen = v.getUint16(p + 28, true), off = v.getUint32(p + 42, true);
     if (dec.decode(b.subarray(p + 46, p + 46 + nameLen)) === name) {
+      if (v.getUint32(p + 24, true) > MAX_ENTRY_BYTES) throw new Error('The file expands to more than 200 MB');
       const start = off + 30 + v.getUint16(off + 26, true) + v.getUint16(off + 28, true), data = b.subarray(start, start + size);
       if (method === 0) return data;
       if (method !== 8) throw new Error('Unsupported zip compression');

@@ -1,6 +1,7 @@
 // BYOK model adapter: Gemini REST or any OpenAI-compatible /v1/chat/completions endpoint.
 // messages: [{ role: 'system'|'user'|'assistant', content }]
 // Header values must be Latin-1; reject pasted smart quotes, ellipses, zero-width chars etc.
+import { apiFetch } from './http-guard.js';
 export function cleanKey(key) {
   const k = String(key || '').trim();
   if (/[^\x21-\x7E]/.test(k)) throw new Error('API key contains invalid characters (spaces or non-ASCII). Re-paste it as plain text.');
@@ -22,7 +23,7 @@ export async function finishOpenRouterAuth() {
   if (!code || !verifier) return null;
   history.replaceState(null, '', location.pathname);
   sessionStorage.removeItem('2dev:or_verifier');
-  const r = await fetch('https://openrouter.ai/api/v1/auth/keys', {
+  const r = await apiFetch('https://openrouter.ai/api/v1/auth/keys', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ code, code_verifier: verifier, code_challenge_method: 'S256' })
   });
@@ -51,14 +52,14 @@ export async function listModels({ provider, apiKey, baseUrl }) {
   const key = cleanKey(apiKey);
   if (provider === 'gemini') {
     if (!key) throw new Error('Enter a Gemini API key first');
-    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key } });
+    const r = await apiFetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key } });
     if (!r.ok) throw new Error(`Gemini ${r.status}`);
     return ((await r.json()).models || [])
       .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
       .map(m => m.name.replace(/^models\//, ''));
   }
   const headers = key ? { Authorization: `Bearer ${key}` } : {};
-  const r = await fetch(`${(baseUrl || 'https://api.openai.com/v1').replace(/\/$/, '')}/models`, { headers });
+  const r = await apiFetch(`${(baseUrl || 'https://api.openai.com/v1').replace(/\/$/, '')}/models`, { headers });
   if (!r.ok) throw new Error(`Model list ${r.status}`);
   return ((await r.json()).data || []).map(m => m.id);
 }
@@ -67,7 +68,7 @@ export async function listModels({ provider, apiKey, baseUrl }) {
 export async function transcribeGemini({ apiKey, oauthToken, model }, base64, mime) {
   const key = cleanKey(apiKey);
   const headers = { 'Content-Type': 'application/json', ...(key ? { 'x-goog-api-key': key } : { Authorization: `Bearer ${cleanKey(oauthToken)}` }) };
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model || DEFAULT_GEMINI_MODEL)}:generateContent`, {
+  const r = await apiFetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model || DEFAULT_GEMINI_MODEL)}:generateContent`, {
     method: 'POST', headers,
     body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Transcribe this audio verbatim. Output only the transcript.' }, { inline_data: { mime_type: mime, data: base64 } }] }] })
   });
@@ -94,7 +95,7 @@ export class ModelAdapter {
         .map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }))
     };
     if (system) body.systemInstruction = { parts: [{ text: system }] };
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    const r = await apiFetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...(key ? { 'x-goog-api-key': key } : { Authorization: `Bearer ${cleanKey(bearer)}` }) }, body: JSON.stringify(body)
     });
     if (!r.ok) {
@@ -108,7 +109,7 @@ export class ModelAdapter {
   async #openai(messages, key, model, baseUrl) {
     const headers = { 'Content-Type': 'application/json' };
     if (key) headers.Authorization = `Bearer ${key}`;
-    const r = await fetch(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
+    const r = await apiFetch(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
       method: 'POST', headers, body: JSON.stringify({ model: model || 'gpt-4o-mini', messages })
     });
     if (!r.ok) throw new Error(`Model API ${r.status}: ${(await r.text()).slice(0, 200)}`);

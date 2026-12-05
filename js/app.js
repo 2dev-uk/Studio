@@ -7,6 +7,7 @@ import {
   googleToken, msToken
 } from './storage-driver.js';
 import { LocalTaskDriver, GoogleTasksDriver, MicrosoftToDoDriver } from './task-driver.js';
+import { mockGoogleTasksApi, mockToDoApi } from './mock-services.js';
 import { Conversation, ROLES, toMarkdown, textToPdf } from './chat.js';
 import { SimulatedConnector, TelegramConnector, HttpPollConnector } from './chat-connectors.js';
 import { ModelAdapter, transcribeGemini, cleanKey, listModels, keyLinkFor, startOpenRouterAuth, finishOpenRouterAuth } from './model-adapter.js';
@@ -53,7 +54,10 @@ function makeTasks(name) {
   return taskDrivers[name] ||= ({
     local: () => new LocalTaskDriver(),
     google: () => new GoogleTasksDriver(gToken),
-    microsoft: () => new MicrosoftToDoDriver(mToken)
+    microsoft: () => new MicrosoftToDoDriver(mToken),
+    // Mock data: the real drivers against an in-memory service, so no account or network is needed.
+    'mock-google': () => new GoogleTasksDriver(async () => 'mock-token', mockGoogleTasksApi().fetch),
+    'mock-microsoft': () => new MicrosoftToDoDriver(async () => 'mock-token', mockToDoApi().fetch)
   })[name]();
 }
 

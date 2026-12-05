@@ -12,7 +12,7 @@ const G_FOLDER = 'application/vnd.google-apps.folder';
 const G_READABLE = /^application\/vnd\.google-apps\.(document|spreadsheet)$|^text\/|json$|markdown$/;
 const fmtSize = (n) => n == null ? '' : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`;
 
-// onAdd({ name, text }) receives each chosen file; onDone() runs after a batch; onError(message) reports failures.
+// onAdd({ name, text, mimeType? }) receives each chosen file (mimeType for Google Drive); onDone() runs after a batch; onError(message) reports failures.
 export function initFileBrowser({ mgr, box, esc, reasons, onAdd, onDone, onError }) {
   let br = null; // { type, repos, repo, ref, q, files, dirs: Map<path, { id, loaded }>, truncated, sel, open, adding }
   const label = () => SOURCES.find((s) => s.type === br.type).label;
@@ -121,7 +121,7 @@ export function initFileBrowser({ mgr, box, esc, reasons, onAdd, onDone, onError
       try {
         const r = await read(picked[i]);
         if (r.text == null) failed.push(picked[i].path);
-        else { onAdd({ name: prefix + picked[i].path, text: r.text }); mine.sel.delete(picked[i].path); }
+        else { onAdd({ name: prefix + picked[i].path, text: r.text, mimeType: picked[i].mimeType }); mine.sel.delete(picked[i].path); }
       } catch (err) { failed.push(`${picked[i].path} (${err.message})`); if (err.code !== 'http') break; }
     }
     mine.adding = false;

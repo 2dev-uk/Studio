@@ -64,6 +64,15 @@ export function modelInfo(type, id) {
   return hit ? hit[1] : null;
 }
 
+// The chat settings are shared by every model, so each request is clamped to what its own model accepts:
+// Anthropic takes a temperature of 0-1 (Gemini and OpenAI 0-2), and no model takes more output tokens than its maximum.
+export function settingsFor(type, id, { temperature, maxTokens } = {}) {
+  const max = modelInfo(type, id)?.max, out = {};
+  if (temperature != null && !Number.isNaN(temperature)) out.temperature = Math.min(Math.max(0, temperature), type === 'anthropic' ? 1 : 2);
+  if (maxTokens > 0) out.maxTokens = max ? Math.min(maxTokens, max) : maxTokens;
+  return out;
+}
+
 export function estimateCost(info, tokensIn, tokensOut) {
   if (!info || info.in == null) return null;
   return ((tokensIn || 0) * info.in + (tokensOut || 0) * info.out) / 1e6;

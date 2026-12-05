@@ -1,6 +1,7 @@
 // Storage drivers. UI code talks only to the StorageDriver contract.
 // All drivers persist the serialized Markdown+JSON-LD file (see lineage-engine serialize/parse).
 import { serialize, parse, sha256Hex } from './lineage-engine.js';
+import { apiFetch } from './http-guard.js';
 
 export class ConflictError extends Error {
   constructor(remoteEnvelope, remoteETag) {
@@ -167,9 +168,9 @@ export async function googleToken(clientId, scope = GOOGLE_SCOPES) {
 }
 
 export class GoogleDriveDriver extends StorageDriver {
-  constructor(getToken) { super(); this.getToken = getToken; }
+  constructor(getToken, fetch = apiFetch) { super(); this.getToken = getToken; this.fetch = fetch; }
   async #f(url, opts = {}) {
-    const r = await fetch(url, { ...opts, headers: { Authorization: `Bearer ${await this.getToken()}`, ...(opts.headers || {}) } });
+    const r = await this.fetch(url, { ...opts, headers: { Authorization: `Bearer ${await this.getToken()}`, ...(opts.headers || {}) } });
     if (!r.ok) throw new Error(`Drive ${r.status}: ${(await r.text()).slice(0, 200)}`);
     return r;
   }
@@ -250,9 +251,9 @@ export async function msToken(clientId, scopes = MS_SCOPES) {
 }
 
 export class OneDriveGraphDriver extends StorageDriver {
-  constructor(getToken) { super(); this.getToken = getToken; }
+  constructor(getToken, fetch = apiFetch) { super(); this.getToken = getToken; this.fetch = fetch; }
   async #f(path, opts = {}) {
-    return fetch('https://graph.microsoft.com/v1.0' + path,
+    return this.fetch('https://graph.microsoft.com/v1.0' + path,
       { ...opts, headers: { Authorization: `Bearer ${await this.getToken()}`, ...(opts.headers || {}) } });
   }
   async #ok(r) { if (!r.ok) throw new Error(`Graph ${r.status}: ${(await r.text()).slice(0, 200)}`); return r; }

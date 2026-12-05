@@ -119,3 +119,26 @@ test('SigV4 matches the AWS documented get-vanilla vector', async () => {
   const h = await signV4({ url: 'https://example.amazonaws.com/', region: 'us-east-1', service: 'service', accessKeyId: 'AKIDEXAMPLE', secretAccessKey: 'wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY', now: new Date('2015-08-30T12:36:00Z') });
   assert.equal(h.authorization, 'AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20150830/us-east-1/service/aws4_request, SignedHeaders=host;x-amz-date, Signature=5fa00fa31553b73ebf1942676e86291e8372ff2a2260956d9b8aae1d763fbf31');
 });
+
+test('Gemini chat: explains empty and cut-off replies, hides thoughts, counts thinking tokens, refuses oversized requests', async () => {
+  let body;
+  const { mgr } = mk(async () => reply(body)());
+  mgr.save('gemini', { credentials: { apiKey: 'k' } });
+  const chat = (extra = {}) => mgr.call('gemini', 'chat', { contents: [{ role: 'user', parts: [{ text: 'hi' }] }], ...extra });
+
+  body = { candidates: [{ content: { parts: [{ text: 'planning…', thought: true }, { text: 'Answer' }] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 3, thoughtsTokenCount: 40 } };
+  assert.deepEqual([(await chat()).text, (await chat()).usage], ['Answer', { in: 5, out: 43 }]);
+  body = { candidates: [{ content: {}, finishReason: 'MAX_TOKENS' }], usageMetadata: { promptTokenCount: 5, thoughtsTokenCount: 256 } };
+  assert.match((await chat({ maxTokens: 256 })).text, /^\(No reply: Gemini ran out of output tokens \(limit 256\)\. Thinking counts towards the limit: raise “Max output tokens”/);
+  body = { candidates: [{ content: { parts: [{ text: 'Half an ans' }] }, finishReason: 'MAX_TOKENS' }] };
+  assert.match((await chat()).text, /^Half an ans\n\n_\(Cut short: Gemini ran out of output tokens\./);
+  body = { candidates: [{ finishReason: 'SAFETY' }] };
+  assert.equal((await chat()).text, '(Gemini stopped: its safety filters blocked the reply.)');
+  body = { promptFeedback: { blockReason: 'PROHIBITED_CONTENT' } };
+  assert.match((await chat()).text, /Gemini refused the request: PROHIBITED_CONTENT/);
+  body = { candidates: [] };
+  assert.deepEqual([(await chat()).text, (await chat()).usage], ['(Model returned an empty response)', { in: null, out: null }]);
+
+  const big = { contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'application/pdf', data: 'A'.repeat(21 * 1024 * 1024) } }] }] };
+  await assert.rejects(mgr.call('gemini', 'chat', big), (e) => e.code === 'too-large' && /come to 21\.0 MB once encoded; Gemini accepts 20 MB/.test(e.message));
+});

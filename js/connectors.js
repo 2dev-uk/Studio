@@ -3,6 +3,8 @@
 import { cleanKey, DEFAULT_GEMINI_MODEL } from './model-adapter.js';
 import { signV4 } from './sigv4.js';
 import { isChatModel, SUGGESTED } from './models.js';
+import { fromGmail, fromOutlook } from './email.js';
+import { guardedFetch, GuardError, API_POLICY, ASSET_POLICY } from './http-guard.js';
 
 export class ConnectorError extends Error {
   constructor(code, message, extra = {}) { super(message); this.code = code; Object.assign(this, extra); }
@@ -10,14 +12,16 @@ export class ConnectorError extends Error {
 
 export const CATEGORIES = { ai: 'AI models', office: 'Microsoft & Google', cloud: 'Cloud', dev: 'Developer & social', custom: 'Custom APIs' };
 
-async function http(ctx, url, { method = 'GET', headers = {}, body, signal } = {}) {
-  if (globalThis.navigator?.onLine === false) throw new ConnectorError('offline', `${ctx.label}: you are offline. Reconnect to use this service.`);
+// Every driver request goes through here, and so through the HTTP guardrails (js/http-guard.js).
+async function http(ctx, url, { method = 'GET', headers = {}, body, signal } = {}, policy = API_POLICY) {
+  if (!ctx.mock && globalThis.navigator?.onLine === false) throw new ConnectorError('offline', `${ctx.label}: you are offline. Reconnect to use this service.`);
   const t0 = performance.now();
   const payload = body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body);
   let r;
-  try { r = await ctx.fetch(url, { method, headers: { ...(payload && typeof body !== 'string' ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: payload, signal }); }
+  try { r = await guardedFetch(ctx.fetch, policy)(url, { method, headers: { ...(payload && typeof body !== 'string' ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: payload, signal }); }
   catch (err) {
     if (err?.name === 'AbortError') throw err;
+    if (err instanceof GuardError) throw new ConnectorError(err.code === 'timeout' ? 'timeout' : 'blocked', `${ctx.label}: ${err.message}`);
     // The browser gives no detail ("Failed to fetch"), so say what was being reached and the usual causes.
     let host = url; try { host = new URL(url).host; } catch { /* keep as given */ }
     throw new ConnectorError('network', `${ctx.label}: the browser could not reach ${host}. Usual causes: the service does not accept calls from web pages (CORS), an ad or privacy blocker stopped it, the address is wrong, or the connection dropped.`);
@@ -46,6 +50,24 @@ export class Driver {
 const textOf = parts => parts.map(p => p.text || '').join('');
 const usageOf = (i, o) => ({ in: i ?? null, out: o ?? null });
 
+const GEMINI_MAX_REQUEST = 20 * 1024 * 1024;
+const GEMINI_STOPS = {
+  SAFETY: 'Gemini stopped: its safety filters blocked the reply.', RECITATION: 'Gemini stopped: the reply would have repeated protected text too closely.',
+  PROHIBITED_CONTENT: 'Gemini stopped: the request or reply was flagged as prohibited content.', BLOCKLIST: 'Gemini stopped: the reply contained blocked terms.',
+  SPII: 'Gemini stopped: the reply may have contained sensitive personal information.', MALFORMED_FUNCTION_CALL: 'Gemini stopped: it produced a malformed tool call.',
+};
+// The reply text (without the model's private "thought" parts), or the reason there is none.
+function geminiText(data, maxTokens) {
+  const c = data.candidates?.[0], text = textOf((c?.content?.parts || []).filter(p => !p.thought));
+  if (data.promptFeedback?.blockReason) return `(Gemini refused the request: ${data.promptFeedback.blockReason}. Nothing was generated.)`;
+  if (c?.finishReason === 'MAX_TOKENS') {
+    const why = `Gemini ran out of output tokens${maxTokens ? ` (limit ${maxTokens})` : ''}. Thinking counts towards the limit: raise “Max output tokens” in the model settings.`;
+    return text ? `${text}\n\n_(Cut short: ${why})_` : `(No reply: ${why})`;
+  }
+  if (text) return text;
+  return `(${GEMINI_STOPS[c?.finishReason] || 'Model returned an empty response'})`;
+}
+
 class GeminiDriver extends Driver {
   static type = 'gemini'; static label = 'Google Gemini'; static category = 'ai';
   static help = 'Google AI Studio API key'; static link = 'https://aistudio.google.com/apikey';
@@ -71,9 +93,14 @@ class GeminiDriver extends Driver {
     const gc = {}; if (a.temperature != null) gc.temperature = a.temperature; if (a.maxTokens) gc.maxOutputTokens = a.maxTokens;
     if (Object.keys(gc).length) body.generationConfig = gc;
     if (a.system) body.systemInstruction = { parts: [{ text: a.system }] };
+    // Inline images and PDFs count towards Gemini's 20 MB request limit; say so here instead of a bare HTTP 400.
+    const inlineChars = a.contents.reduce((n, c) => n + c.parts.reduce((k, p) => k + (p.inlineData?.data.length || 0), 0), 0);
+    if (inlineChars > GEMINI_MAX_REQUEST) throw new ConnectorError('too-large', `${this.ctx.label}: the attached images and PDFs come to ${(inlineChars / 1048576).toFixed(1)} MB once encoded; Gemini accepts 20 MB per request. Remove or shrink an attachment.`);
     const r = await http(this.ctx, url, { method: 'POST', headers: this.h, body, signal: a.signal });
     const u = r.data.usageMetadata || {};
-    return { text: textOf(r.data.candidates?.[0]?.content?.parts || []) || '(Model returned an empty response)', usage: usageOf(u.promptTokenCount, u.candidatesTokenCount), ...pick(r) };
+    // Thinking tokens are billed as output but reported separately.
+    const out = u.candidatesTokenCount == null && u.thoughtsTokenCount == null ? null : (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0);
+    return { text: geminiText(r.data, a.maxTokens), usage: usageOf(u.promptTokenCount, out), ...pick(r) };
   }
 }
 const pick = r => ({ status: r.status, ms: r.ms, bytes: r.bytes, raw: r.raw });
@@ -144,6 +171,13 @@ export function googleSignInScopes(grants) {
   return [...new Set(on)].map(s => `https://www.googleapis.com/auth/${s}`).join(' ');
 }
 const GDOC = 'application/vnd.google-apps.document', GSHEET = 'application/vnd.google-apps.spreadsheet';
+// Encrypted backups held in the cloud: fixed name pattern, and a size the simple upload calls accept.
+const BACKUP_PREFIX = '2dev-backup', BACKUP_FOLDER = '2DevStudio';
+function checkBackup(ctx, a, maxMb) {
+  if (!new RegExp(`^${BACKUP_PREFIX}[\\w.-]*\\.ldjson$`).test(a.name || '')) throw new ConnectorError('args', 'Bad backup file name');
+  if (typeof a.text !== 'string' || !a.text) throw new ConnectorError('args', 'Nothing to back up');
+  if (a.text.length > maxMb * 1048576) throw new ConnectorError('too-large', `${ctx.label}: the backup is ${(a.text.length / 1048576).toFixed(1)} MB; up to ${maxMb} MB can be saved here. Leave the conversation out, or download the file instead.`);
+}
 const OFFLINE_MAX = 25, OFFLINE_BYTES = 200_000;
 
 class GoogleDriver extends Driver {
@@ -163,7 +197,10 @@ class GoogleDriver extends Driver {
     { id: 'sheets.recent', label: 'Sheets: read recent spreadsheets', scope: G_DRIVE, needs: 'drive.readonly', request: 'drive.readonly' },
     { id: 'tasks.list', label: 'Tasks: open tasks', scope: G_TASKS, needs: 'tasks.readonly', request: 'tasks.readonly' },
     { id: 'gmail.list', label: 'Gmail: list messages', scope: G_MAIL, needs: 'gmail.readonly', request: 'gmail.readonly' },
-    { id: 'calendar.list', label: 'Calendar: upcoming events', scope: G_CAL, needs: 'calendar.readonly', request: 'calendar.readonly' }
+    { id: 'calendar.list', label: 'Calendar: upcoming events', scope: G_CAL, needs: 'calendar.readonly', request: 'calendar.readonly' },
+    // Encrypted backups (js/backup.js). `hidden` keeps them out of the Connected actions list: the Backup panel uses them.
+    { id: 'backup.save', label: 'Drive: save an encrypted backup', write: true, hidden: true, scope: /auth\/drive(\.file)?$/, needs: 'drive.file', request: 'drive.file' },
+    { id: 'backup.load', label: 'Drive: load the latest backup', hidden: true, scope: /auth\/drive(\.readonly|\.file)?$/, needs: 'drive.readonly', request: 'drive.readonly' }
   ];
   get h() { return { Authorization: `Bearer ${cleanKey(this.c.accessToken)}` }; }
   inspect() { return googleScopes(this.ctx, this.c.accessToken); }
@@ -194,6 +231,20 @@ class GoogleDriver extends Driver {
     return out;
   }
   async run(cap, a = {}) {
+    if (cap === 'backup.save') {
+      checkBackup(this.ctx, a, 5);
+      const b = `2dev${Math.random().toString(36).slice(2)}`;
+      const body = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name: a.name })}\r\n--${b}\r\nContent-Type: application/x-ndjson\r\n\r\n${a.text}\r\n--${b}--`;
+      const { data } = await http(this.ctx, 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name', { method: 'POST', headers: { ...this.h, 'Content-Type': `multipart/related; boundary=${b}` }, body });
+      return { id: data.id, name: data.name };
+    }
+    if (cap === 'backup.load') {
+      const q = encodeURIComponent(`name contains '${BACKUP_PREFIX}' and trashed=false`);
+      const f = (await this.#g(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime desc&pageSize=1&fields=files(id,name,modifiedTime)`)).files?.[0];
+      if (!f) throw new ConnectorError('not-found', `${this.ctx.label}: no backup was found in Google Drive`);
+      const t = await this.#g(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}?alt=media`);
+      return { name: f.name, modifiedTime: f.modifiedTime, text: typeof t === 'string' ? t : JSON.stringify(t) };
+    }
     if (cap === 'drive.list' && a.parent) { // one folder's contents, for the file tree ('root' is My Drive)
       if (!/^[\w-]+$/.test(a.parent)) throw new ConnectorError('args', 'Bad folder id');
       const q = encodeURIComponent(`'${a.parent}' in parents and trashed=false`);
@@ -205,7 +256,10 @@ class GoogleDriver extends Driver {
     if (cap === 'docs.recent') return this.#read(GDOC, 5);
     if (cap === 'sheets.recent') return this.#read(GSHEET, 3);
     if (cap === 'tasks.list') return (await this.#g('https://tasks.googleapis.com/tasks/v1/lists/@default/tasks?showCompleted=false')).items || [];
-    if (cap === 'gmail.list') return (await this.#g('https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=10')).messages || [];
+    if (cap === 'gmail.list') { // ids first, then each message's headers: -> [{ id, from, subject, date, snippet }]
+      const base = 'https://gmail.googleapis.com/gmail/v1/users/me/messages', ids = (await this.#g(`${base}?maxResults=10`)).messages || [];
+      return Promise.all(ids.map(async m => fromGmail(await this.#g(`${base}/${encodeURIComponent(m.id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`))));
+    }
     return (await this.#g(`https://www.googleapis.com/calendar/v3/calendars/primary/events?maxResults=10&singleEvents=true&orderBy=startTime&timeMin=${encodeURIComponent(new Date().toISOString())}`)).items;
   }
 }
@@ -220,7 +274,9 @@ class MicrosoftDriver extends Driver {
     { id: 'files.children', label: 'OneDrive: browse folders', scope: /^(Files|Sites)\.Read/i, needs: 'Files.Read', browse: true },
     { id: 'files.read', label: 'OneDrive: read a chosen file', scope: /^(Files|Sites)\.Read/i, needs: 'Files.Read', browse: true },
     { id: 'mail.list', label: 'Outlook: list messages', scope: /^Mail\.Read/i, needs: 'Mail.Read' },
-    { id: 'calendar.list', label: 'Calendar: upcoming events', scope: /^Calendars\.Read/i, needs: 'Calendars.Read' }
+    { id: 'calendar.list', label: 'Calendar: upcoming events', scope: /^Calendars\.Read/i, needs: 'Calendars.Read' },
+    { id: 'backup.save', label: 'OneDrive: save an encrypted backup', write: true, hidden: true, scope: /^Files\.ReadWrite/i, needs: 'Files.ReadWrite' },
+    { id: 'backup.load', label: 'OneDrive: load the latest backup', hidden: true, scope: /^(Files|Sites)\.Read/i, needs: 'Files.Read' }
   ];
   get h() { return { Authorization: `Bearer ${cleanKey(this.c.accessToken)}` }; }
   async inspect() {
@@ -229,6 +285,19 @@ class MicrosoftDriver extends Driver {
     return { identity: data.userPrincipalName || data.displayName, scopes: scp ? scp.split(' ') : null };
   }
   async run(cap, a = {}) {
+    if (cap === 'backup.save') {
+      checkBackup(this.ctx, a, 50);
+      const { data } = await http(this.ctx, `https://graph.microsoft.com/v1.0/me/drive/root:/${BACKUP_FOLDER}/${a.name}:/content`, { method: 'PUT', headers: { ...this.h, 'Content-Type': 'text/plain' }, body: a.text });
+      return { id: data.id, name: data.name };
+    }
+    if (cap === 'backup.load') {
+      const none = () => new ConnectorError('not-found', `${this.ctx.label}: no backup was found in OneDrive`);
+      const list = await http(this.ctx, `https://graph.microsoft.com/v1.0/me/drive/root:/${BACKUP_FOLDER}:/children?$select=id,name,lastModifiedDateTime,@microsoft.graph.downloadUrl&$top=200`, { headers: this.h }).catch((err) => { if (err.status === 404) throw none(); throw err; });
+      const f = (list.data.value || []).filter(x => x.name?.startsWith(BACKUP_PREFIX) && x['@microsoft.graph.downloadUrl']).sort((x, y) => String(y.lastModifiedDateTime).localeCompare(String(x.lastModifiedDateTime)))[0];
+      if (!f) throw none();
+      const t = (await http(this.ctx, f['@microsoft.graph.downloadUrl'], {}, ASSET_POLICY)).data;
+      return { name: f.name, modifiedTime: f.lastModifiedDateTime, text: typeof t === 'string' ? t : JSON.stringify(t) };
+    }
     if (cap === 'files.children' || cap === 'files.read') {
       if (a.id && !/^[\w!-]+$/.test(a.id)) throw new ConnectorError('args', 'Bad item id');
       if (cap === 'files.children') return (await http(this.ctx, `https://graph.microsoft.com/v1.0/me/drive/${a.id ? `items/${a.id}` : 'root'}/children?$top=100&$select=id,name,size,folder`, { headers: this.h })).data.value;
@@ -237,12 +306,12 @@ class MicrosoftDriver extends Driver {
       const item = (await http(this.ctx, `https://graph.microsoft.com/v1.0/me/drive/items/${a.id}?$select=id,name,@microsoft.graph.downloadUrl`, { headers: this.h })).data;
       const dl = item['@microsoft.graph.downloadUrl'];
       if (!dl) throw new ConnectorError('args', `${a.name || 'This item'} has no downloadable content (is it a folder?)`);
-      const t = (await http(this.ctx, dl)).data;
+      const t = (await http(this.ctx, dl, {}, ASSET_POLICY)).data;
       return { name: a.name, text: typeof t === 'string' ? t : JSON.stringify(t, null, 2) };
     }
     const g = u => http(this.ctx, `https://graph.microsoft.com/v1.0${u}`, { headers: this.h }).then(r => r.data.value);
     if (cap === 'files.list') return g('/me/drive/root/children?$top=25&$select=id,name,size,lastModifiedDateTime');
-    if (cap === 'mail.list') return g('/me/messages?$top=10&$select=id,subject,from,receivedDateTime');
+    if (cap === 'mail.list') return (await g('/me/messages?$top=10&$select=id,subject,from,receivedDateTime,bodyPreview')).map(fromOutlook);
     return g('/me/events?$top=10&$select=subject,start,end&$orderby=start/dateTime');
   }
 }
@@ -381,9 +450,12 @@ export const DRIVERS = [GeminiDriver, OpenAIDriver, AnthropicDriver, MicrosoftDr
 const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'api';
 
 export class ConnectorManager {
-  constructor({ vault, fetch = globalThis.fetch?.bind(globalThis), drivers = DRIVERS } = {}) {
-    this.vault = vault; this.fetch = fetch; this.drivers = Object.fromEntries(drivers.map(d => [d.type, d])); this.listeners = new Set();
+  constructor({ vault, fetch = globalThis.fetch?.bind(globalThis), drivers = DRIVERS, mock = null } = {}) {
+    this.vault = vault; this.fetch = fetch; this.drivers = Object.fromEntries(drivers.map(d => [d.type, d])); this.listeners = new Set(); this.mock = mock;
   }
+  // Mock mode: pass { credentials(type), fetch(type) } (js/mock-data.js) and every capability of every connector
+  // answers with sample data. Saved keys are not read and nothing is sent; pass null to go back to live calls.
+  setMock(mock) { this.mock = mock || null; this.#emit(); }
   onChange(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   #emit() { this.listeners.forEach(fn => fn()); }
 
@@ -435,6 +507,7 @@ export class ConnectorManager {
   can(id, capId) {
     const e = this.vault.get(id);
     if (!this.driverOf(id)?.capabilities.some(c => c.id === capId)) return { ok: false, reason: 'unknown-capability' };
+    if (this.mock) return { ok: true };
     if (!e || !this.isConfigured(id)) return { ok: false, reason: 'not-connected' };
     if (!e.enabled) return { ok: false, reason: 'disabled' };
     if (!this.granted(id, capId)) return { ok: false, reason: 'not-granted' };
@@ -444,7 +517,11 @@ export class ConnectorManager {
   // Connectors of a given capability that are currently usable.
   available(capId) { return this.instances().filter(i => i.driver.capabilities.some(c => c.id === capId) && this.can(i.id, capId).ok); }
 
-  #driver(id) { const e = this.vault.get(id); return new (this.driverOf(id))({ creds: this.#withDefaults(id, e.credentials), fetch: this.fetch, label: e.name || this.driverOf(id).label }); }
+  #driver(id) {
+    const D = this.driverOf(id), e = this.vault.get(id), label = e?.name || D.label;
+    if (this.mock) return new D({ creds: this.mock.credentials(D.type), fetch: this.mock.fetch(D.type), label, mock: true });
+    return new D({ creds: this.#withDefaults(id, e.credentials), fetch: this.fetch, label });
+  }
   #withDefaults(id, c) { const o = { ...c }; for (const f of this.driverOf(id).fields) if (!o[f.id] && f.default !== undefined) o[f.id] = f.default; return o; }
 
   async call(id, capId, args) {
@@ -460,6 +537,7 @@ export class ConnectorManager {
   // Diagnostics only: validates the credential and records the provider-reported scopes.
   async test(id) {
     const e = this.vault.get(id);
+    if (this.mock) return this.#driver(id).inspect(); // sample identity; the saved connector is left untouched
     if (!this.isConfigured(id)) throw new ConnectorError('not-connected', 'Fill in the required credentials first');
     if (!e.enabled) throw new ConnectorError('disabled', 'Enable the connector to test it');
     const r = await this.#driver(id).inspect();

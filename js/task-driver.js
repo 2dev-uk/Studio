@@ -1,4 +1,6 @@
 // Task drivers. Universal TaskEnvelope v1: { id, title, notes, status, dueDate }.
+// Cloud drivers take an optional fetch (tests, mock data); by default requests pass the HTTP guardrails.
+import { apiFetch } from './http-guard.js';
 export class TaskDriver {
   async listTasks() { throw new Error('Not implemented'); }
   async createTask(taskEnvelope) { throw new Error('Not implemented'); }
@@ -20,9 +22,9 @@ export class LocalTaskDriver extends TaskDriver {
 const dateOnly = s => (s ? String(s).slice(0, 10) : null);
 
 export class GoogleTasksDriver extends TaskDriver {
-  constructor(getToken) { super(); this.getToken = getToken; }
+  constructor(getToken, fetch = apiFetch) { super(); this.getToken = getToken; this.fetch = fetch; }
   async #f(path, opts = {}) {
-    const r = await fetch('https://tasks.googleapis.com/tasks/v1' + path,
+    const r = await this.fetch('https://tasks.googleapis.com/tasks/v1' + path,
       { ...opts, headers: { Authorization: `Bearer ${await this.getToken()}`, 'Content-Type': 'application/json' } });
     if (!r.ok) throw new Error(`Google Tasks ${r.status}`);
     return r.json();
@@ -38,14 +40,14 @@ export class GoogleTasksDriver extends TaskDriver {
     return { id: r.id, title: r.title, notes: r.notes || '', status: 'open', dueDate: dateOnly(r.due) };
   }
   async completeTask(id) {
-    await this.#f(`/lists/@default/tasks/${id}`, { method: 'PATCH', body: JSON.stringify({ status: 'completed' }) });
+    await this.#f(`/lists/@default/tasks/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ status: 'completed' }) });
   }
 }
 
 export class MicrosoftToDoDriver extends TaskDriver {
-  constructor(getToken) { super(); this.getToken = getToken; }
+  constructor(getToken, fetch = apiFetch) { super(); this.getToken = getToken; this.fetch = fetch; }
   async #f(path, opts = {}) {
-    const r = await fetch('https://graph.microsoft.com/v1.0' + path,
+    const r = await this.fetch('https://graph.microsoft.com/v1.0' + path,
       { ...opts, headers: { Authorization: `Bearer ${await this.getToken()}`, 'Content-Type': 'application/json' } });
     if (!r.ok) throw new Error(`To Do ${r.status}`);
     return r.json();
@@ -68,6 +70,6 @@ export class MicrosoftToDoDriver extends TaskDriver {
   }
   async completeTask(taskId) {
     const id = await this.#listId();
-    await this.#f(`/me/todo/lists/${id}/tasks/${taskId}`, { method: 'PATCH', body: JSON.stringify({ status: 'completed' }) });
+    await this.#f(`/me/todo/lists/${id}/tasks/${encodeURIComponent(taskId)}`, { method: 'PATCH', body: JSON.stringify({ status: 'completed' }) });
   }
 }

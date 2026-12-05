@@ -28,3 +28,13 @@ test('Gemini live model list drops TTS/image/embedding models', async () => {
   mgr.save('gemini', { credentials: { apiKey: 'AIzaX' } });
   assert.deepEqual(await mgr.call('gemini', 'models'), ['gemini-2.5-flash']);
 });
+
+test('settingsFor clamps shared chat settings to what each model accepts', async () => {
+  const { settingsFor, modelInfo } = await import('../js/models.js');
+  const max = modelInfo('gemini', 'gemini-2.5-flash').max;
+  assert.deepEqual(settingsFor('gemini', 'gemini-2.5-flash', { temperature: 1.6, maxTokens: 10_000_000 }), { temperature: 1.6, maxTokens: max });
+  assert.deepEqual(settingsFor('anthropic', 'claude-x', { temperature: 1.6, maxTokens: 500 }), { temperature: 1, maxTokens: 500 });
+  assert.deepEqual(settingsFor('openai', 'unknown-model', { temperature: -3, maxTokens: 999_999 }), { temperature: 0, maxTokens: 999_999 });
+  assert.deepEqual(settingsFor('gemini', 'gemini-2.5-flash', {}), {});
+  assert.deepEqual(settingsFor('gemini', 'gemini-2.5-flash'), {});
+});

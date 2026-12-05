@@ -7,10 +7,16 @@
 //                on this origin, which can ask the browser to decrypt.
 //  - passphrase: key derived with PBKDF2 and kept only in memory. Locked until unlocked; while locked,
 //                credentials are absent so every feature is greyed out and no API call can be made.
+//                A 4-digit PIN is a variant (meta.pin): ten thousand PINs are trivial to try, so the key is derived
+//                from the PIN plus a random secret sealed by the device key (a copy of the stored data cannot be
+//                guessed offline without this browser's key store), and MAX_PIN_FAILS wrong PINs in a row erase
+//                every saved key. The count lives in this origin's storage: it stops guessing through the app,
+//                not someone who can already run code on this origin.
 //  - none:       IndexedDB unavailable; stored as plaintext (reported to the UI as degraded).
 const KEY = '2dev:secure:v1', LEGACY_KEY = '2dev:vault:v1';
 const DB = '2dev-secure';
-export const MIN_PASSPHRASE = 8;
+export const MIN_PASSPHRASE = 8, PIN_LENGTH = 4, MAX_PIN_FAILS = 10;
+const FAILS_KEY = '2dev:secure:fails', isPin = (p) => new RegExp(`^\\d{${PIN_LENGTH}}$`).test(String(p));
 const enc = new TextEncoder(), dec = new TextDecoder();
 const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -47,11 +53,21 @@ const parse = raw => { try { const j = JSON.parse(raw); return { meta: j?.meta |
 export class SecureVault {
   constructor({ durable = globalThis.localStorage, session = globalThis.sessionStorage, keyStore = idbKeyStore(), blobStore = idbBlobStore(), iterations = 600000 } = {}) {
     Object.assign(this, { durable, session, keyStore, blobStore, iterations });
-    this.entries = {}; this.meta = null; this.key = null; this.sealed = {}; this.queue = Promise.resolve(); this.keyLost = false;
+    this.entries = {}; this.meta = null; this.key = null; this.sealed = {}; this.queue = Promise.resolve(); this.keyLost = false; this.failsMem = 0;
   }
 
   get mode() { return this.meta?.mode || 'none'; }
   get locked() { return this.mode === 'passphrase' && !this.key; }
+  get pin() { return this.mode === 'passphrase' && !!this.meta.pin; }
+  // Wrong PINs still allowed before the saved keys are erased.
+  get failsLeft() { return Math.max(0, MAX_PIN_FAILS - this.#fails()); }
+  #fails() { return Math.max(this.failsMem, parseInt(this.#read(this.durable, FAILS_KEY), 10) || 0); }
+  // The count is kept in localStorage and in the key store, so clearing one of them does not reset it.
+  #setFails(n) {
+    this.failsMem = n;
+    try { n ? this.durable?.setItem(FAILS_KEY, String(n)) : this.durable?.removeItem(FAILS_KEY); } catch { /* kept in memory */ }
+    try { this.keyStore?.set('pin-fails', n)?.catch?.(() => {}); } catch { /* best-effort */ }
+  }
 
   async init() {
     let d = parse(this.#read(this.durable));
@@ -86,6 +102,7 @@ export class SecureVault {
       this.#save(); await this.flush();
       for (const s2 of [this.durable, this.session]) try { s2?.removeItem(LEGACY_KEY); } catch { /* ignore */ }
     }
+    if (this.pin && this.keyStore) { try { this.failsMem = Math.max(this.failsMem, Number(await this.keyStore.get('pin-fails')) || 0); } catch { /* localStorage copy still counts */ } }
     // Not awaited: some browsers hold this promise open behind a permission prompt.
     try { navigator.storage?.persist?.()?.catch?.(() => {}); } catch { /* optional */ }
     return this;
@@ -111,19 +128,45 @@ export class SecureVault {
     const salt = crypto.getRandomValues(new Uint8Array(16));
     this.key = await deriveKey(pass, salt, this.iterations);
     this.meta = { mode: 'passphrase', salt: b64(salt), iterations: this.iterations, check: await seal(this.key, 'ok') };
-    this.#save(); return this.flush();
+    this.#setFails(0); this.#save(); return this.flush();
+  }
+  // Lock with a 4-digit PIN instead: see the note on modes above for what this does and does not protect.
+  async setPin(pin) {
+    this.#guard();
+    if (!isPin(pin)) throw new Error(`The PIN must be exactly ${PIN_LENGTH} digits`);
+    if (!this.keyStore) throw new Error('A PIN needs this browser\'s key storage (IndexedDB), which is unavailable');
+    const device = await this.#deviceKey(true), salt = crypto.getRandomValues(new Uint8Array(16)), pepper = b64(crypto.getRandomValues(new Uint8Array(32)));
+    this.key = await deriveKey(`${pin}:${pepper}`, salt, this.iterations);
+    this.meta = { mode: 'passphrase', pin: true, salt: b64(salt), iterations: this.iterations, pepper: await seal(device, pepper), check: await seal(this.key, 'ok') };
+    this.#setFails(0); this.#save(); return this.flush();
   }
   // Back to the no-prompt device key.
   async removePassphrase() {
     this.#guard();
     if (this.mode !== 'passphrase') return;
     this.key = await this.#deviceKey(true); this.meta = { mode: 'device' };
-    this.#save(); return this.flush();
+    this.#setFails(0); this.#save(); return this.flush();
   }
   async unlock(pass) {
     if (!this.locked) return;
-    const key = await deriveKey(pass, unb64(this.meta.salt), this.meta.iterations);
-    try { if (await open(key, this.meta.check) !== 'ok') throw 0; } catch { throw new Error('Wrong passphrase'); }
+    let secret = pass;
+    if (this.pin) {
+      if (!isPin(pass)) throw new Error(`Enter the ${PIN_LENGTH}-digit PIN`);
+      let pepper; try { pepper = await open(await this.#deviceKey(false), this.meta.pepper); } catch { pepper = null; }
+      if (!pepper) throw new Error('This browser\'s device key is gone, so the PIN can no longer unlock the saved keys. Erase them to start again.');
+      secret = `${pass}:${pepper}`;
+      this.#setFails(this.#fails() + 1); // counted before the check, so abandoning an attempt half-way does not skip it
+    }
+    const key = await deriveKey(secret, unb64(this.meta.salt), this.meta.iterations);
+    try { if (await open(key, this.meta.check) !== 'ok') throw 0; }
+    catch {
+      if (!this.pin) throw new Error('Wrong passphrase');
+      const left = this.failsLeft;
+      if (left > 0) throw new Error(`Wrong PIN: ${left} attempt${left === 1 ? '' : 's'} left before the saved keys are erased`);
+      await this.reset();
+      throw Object.assign(new Error(`Wrong PIN ${MAX_PIN_FAILS} times: the saved keys were erased`), { code: 'wiped' });
+    }
+    this.#setFails(0);
     for (const [id, box] of Object.entries(this.sealed)) if (this.entries[id]) { try { this.entries[id].credentials = await open(key, box); } catch { /* corrupt entry */ } }
     this.sealed = {}; this.key = key;
   }
@@ -137,7 +180,7 @@ export class SecureVault {
   // Forgotten passphrase or lost device key: discard the unreadable keys and start clean.
   async reset() {
     await this.flush();
-    this.entries = {}; this.sealed = {}; this.key = null; this.meta = null; this.keyLost = false;
+    this.entries = {}; this.sealed = {}; this.key = null; this.meta = null; this.keyLost = false; this.#setFails(0);
     this.#write(this.durable, ''); this.#write(this.session, '');
     try { await this.blobStore?.set(KEY, ''); } catch { /* best-effort */ }
     return this.init();

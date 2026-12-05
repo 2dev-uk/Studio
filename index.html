@@ -29,6 +29,11 @@ body{min-height:100dvh;padding:0 env(safe-area-inset-right,0) env(safe-area-inse
 .md-render a{color:#38bdf8;text-decoration:underline}.md-render hr{border-color:#334155;margin:.5rem 0}.md-render li>ul,.md-render li>ol{margin:.1rem 0}
 .md-render table{display:block;overflow-x:auto;border-collapse:collapse;margin:.4rem 0;font-size:.8rem}.md-render th,.md-render td{border:1px solid #334155;padding:.25rem .5rem;text-align:left}.md-render th{background:#0f172a;font-weight:600}
 #editor{outline:none;overflow-y:auto}
+.diff-view{white-space:pre-wrap}.diff-view>div{padding:0 .35rem;border-radius:.25rem}.df-mark{display:inline-block;width:1.2em;font-weight:700;user-select:none}
+.df-add{background:#16a34a2e;color:#bbf7d0}.df-del{background:#dc26262e;color:#fecaca}.df-skip{color:#64748b;text-align:center}
+.diff-view ins{background:#16a34a80;color:#f0fdf4;text-decoration:none;border-radius:.2rem}.diff-view del{background:#dc262680;color:#fef2f2;border-radius:.2rem}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+#btn-attach:focus-visible,#ctx-pick:focus-visible,[data-rm]:focus-visible,[data-crm]:focus-visible{outline:2px solid #38bdf8;outline-offset:1px}
 #editor:empty:before{content:attr(data-placeholder);color:#64748b;pointer-events:none}
 #editor pre{background:#090d16;border:1px solid #1e293b;border-radius:.5rem;padding:.4rem .6rem;font-family:'JetBrains Mono',monospace;font-size:.78rem;color:#6ee7b7}
 #editor ul{list-style:disc;padding-left:1.25rem}#editor ol{list-style:decimal;padding-left:1.25rem}
@@ -78,9 +83,12 @@ body.doc-mode iframe{height:70dvh}
   <div class="max-w-5xl mx-auto space-y-1.5"><div class="font-semibold">⚠ You are offline. AI replies and Google calls are paused. Saved Google Drive files are still available:</div><div id="offline-list" class="flex flex-wrap gap-1.5"></div></div>
 </div>
 </div>
+<div id="mock-bar" class="hidden bg-violet-500/15 border-b border-violet-400/40 px-3 sm:px-5 py-2 text-xs text-violet-100" role="status">
+  <div class="max-w-5xl mx-auto flex flex-wrap items-center gap-2"><span><b>Mock data is on.</b> Connectors answer with sample data: saved keys are not used and connector requests never leave this device.</span><button id="mock-off" type="button" class="underline font-semibold">Turn off</button></div>
+</div>
 <main class="flex-1 w-full max-w-5xl mx-auto p-3 sm:p-5 space-y-4">
   <div class="flex flex-col gap-4 min-w-0">
-    <div id="ai-none" class="hidden text-xs text-amber-300 bg-[#1e293b]/80 border border-amber-500/30 rounded-2xl p-3">No AI connector is active. Open <button type="button" data-open-conn class="font-bold underline">Connections</button>, add a key and leave “Chat completions” permitted.</div>
+    <div id="ai-none" class="hidden text-xs text-amber-300 bg-[#1e293b]/80 border border-amber-500/30 rounded-2xl p-3">No AI connector is active. Open <button type="button" data-open-conn class="font-bold underline">Connections</button>, add a key and leave “Chat completions” permitted. No key yet? <button type="button" id="mock-try" class="font-bold underline">Try it with mock data</button>.</div>
 
     <details class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl px-4 py-3 space-y-2 shadow-lg">
       <summary class="cursor-pointer list-none text-xs font-mono font-semibold uppercase tracking-wider">Connected actions <span class="normal-case text-slate-500 font-normal">· results attach as context · greyed = not permitted</span></summary>
@@ -89,11 +97,11 @@ body.doc-mode iframe{height:70dvh}
 
     <details id="ctx-area" class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl px-4 py-3 space-y-2 shadow-lg">
       <summary class="cursor-pointer list-none text-xs font-mono font-semibold uppercase tracking-wider">Context files <span class="normal-case text-slate-500 font-normal">· sent with every message</span> <span id="ctx-count" class="normal-case text-slate-500 font-normal"></span></summary>
-      <div id="ctx-drop" class="border border-dashed border-slate-600 rounded-xl p-4 text-center text-xs text-slate-400">Drop files here or <button id="ctx-pick" type="button" class="underline text-sky-300">browse</button><br><span class="text-[10px] text-slate-500">Text, code, JSON, CSV, Markdown, Word (.docx), PDF and images. Sent with every message until removed.</span>
-        <input type="file" id="ctx-input" multiple class="hidden" /></div>
-      <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">Add from: <span id="ctx-sources" class="flex flex-wrap gap-1.5"></span></div>
+      <div id="ctx-drop" class="border border-dashed border-slate-600 rounded-xl p-4 text-center text-xs text-slate-400">Drop files here or <button id="ctx-pick" type="button" class="underline text-sky-300" aria-label="Browse for context files">browse</button><br><span class="text-[10px] text-slate-500">Text, code, JSON, CSV, Markdown, HTML, SVG, Word (.docx), Excel (.xlsx, .xls), PDF and images (PNG, JPEG, GIF, WebP). Click a file's name to preview it. Sent with every message until removed.</span>
+        <input type="file" id="ctx-input" multiple class="hidden" aria-label="Add context files" /></div>
+      <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">Add from: <span id="ctx-sources" class="flex flex-wrap gap-1.5"></span><button type="button" id="ctx-url" class="chip" title="Download a file from a web address (https only)">Web address…</button></div>
       <div id="ctx-browse" class="hidden bg-[#0f172a] border border-slate-700 rounded-xl p-2"></div>
-      <div id="ctx-list" class="flex flex-wrap gap-2"></div>
+      <div id="ctx-list" role="list" aria-label="Context files" class="flex flex-wrap gap-2"></div>
     </details>
 
     <section class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl p-4 flex flex-col gap-3 shadow-lg">
@@ -106,6 +114,7 @@ body.doc-mode iframe{height:70dvh}
         <h2 class="text-xs font-mono font-semibold uppercase tracking-wider border-b border-slate-700/80 pb-2">File editor</h2>
         <div id="doc-body" class="flex flex-col"></div>
       </div>
+      <div id="sr-status" role="status" aria-live="polite" class="sr-only"></div>
       <div id="composer" class="bg-[#0f172a] border border-slate-700 rounded-2xl focus-within:border-sky-500">
         <div id="toolbar" class="hidden flex-wrap items-center gap-1 px-2 pt-2 border-b border-slate-800 pb-1.5">
           <button type="button" class="tb" data-cmd="bold" title="Bold"><b>B</b></button>
@@ -115,10 +124,11 @@ body.doc-mode iframe{height:70dvh}
           <button type="button" class="tb" data-cmd="insertUnorderedList" title="Bullet list">•</button>
         </div>
         <div id="attach-tray" class="hidden flex-wrap gap-2 px-3 pt-2"></div>
-        <div id="editor" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Message… (paste images, rich text)" class="px-3.5 py-2.5 text-sm text-slate-100 min-h-[44px] max-h-32"></div>
+        <div id="editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Message" data-placeholder="Message… (paste images, rich text)" class="px-3.5 py-2.5 text-sm text-slate-100 min-h-[44px] max-h-32"></div>
         <div class="flex items-center gap-1.5 px-2 pb-2">
-          <button type="button" id="btn-attach" title="Attach files to this message only" class="tb text-base">📎</button>
-          <input type="file" id="file-input" multiple class="hidden" />
+          <button type="button" id="btn-attach" title="Attach files to this message only" aria-label="Attach files to this message only" class="tb text-base"><span aria-hidden="true">📎</span></button>
+          <input type="file" id="file-input" multiple class="hidden" aria-label="Attach files" />
+          <input type="file" id="bk-file" accept=".ldjson,.jsonl,.ndjson" class="hidden" aria-label="Choose a backup file" />
           <button type="button" id="btn-format" title="Open rich text tools" class="tb">Aa</button>
           <button type="button" id="btn-expand" title="Expand composer" class="tb">⤢</button>
           <button type="button" id="btn-wizard" title="Choose model(s)" class="tb text-base">🪄</button>
@@ -185,6 +195,16 @@ body.doc-mode iframe{height:70dvh}
   </div>
 </dialog>
 
+<dialog id="pv-dlg" aria-labelledby="pv-title" class="bg-[#1e293b] text-slate-200 rounded-2xl border border-slate-600 p-0 w-[min(56rem,96vw)] max-h-[90dvh]">
+  <div class="flex items-center gap-2 px-4 py-2 border-b border-slate-700"><h2 id="pv-title" class="text-sm font-mono font-semibold truncate"></h2><span id="pv-kind" class="text-[10px] font-mono text-slate-400 shrink-0"></span><button id="pv-close" type="button" class="tb text-lg ml-auto shrink-0" title="Close" aria-label="Close preview">×</button></div>
+  <div id="pv-body" class="p-3 overflow-auto max-h-[78dvh]"></div>
+</dialog>
+<dialog id="mk-dlg" aria-labelledby="mk-title" class="bg-[#1e293b] text-slate-200 rounded-2xl border border-slate-600 p-0 w-[min(60rem,96vw)] max-h-[94dvh]">
+  <div class="flex items-center gap-2 px-4 py-2 border-b border-slate-700"><h2 id="mk-title" class="text-sm font-mono font-semibold">Mark up image</h2><span id="mk-status" role="status" class="text-[10px] font-mono text-slate-400 truncate"></span><button id="mk-cancel" type="button" class="tb text-lg ml-auto shrink-0" title="Close without saving" aria-label="Close without saving">×</button></div>
+  <div id="mk-tools" role="toolbar" aria-label="Mark-up tools" class="flex flex-wrap items-center gap-1 px-3 py-2 border-b border-slate-800"></div>
+  <div class="p-3 overflow-auto max-h-[66dvh] text-center"><canvas id="mk-canvas" tabindex="0" role="img" class="max-w-full max-h-[62dvh] rounded-lg border border-slate-700 touch-none cursor-crosshair bg-white"></canvas></div>
+  <div class="flex flex-wrap items-center gap-2 px-4 py-2 border-t border-slate-700"><span class="text-[10px] text-slate-400">Drag to draw. Keyboard: arrow keys move the crosshair, Enter starts and finishes a shape, Ctrl+Z undoes.</span><button id="mk-save" type="button" class="ml-auto px-4 py-1.5 rounded-lg bg-sky-500 text-slate-950 text-xs font-semibold">Save mark-up</button></div>
+</dialog>
 <dialog id="ask-dlg" class="bg-[#1e293b] text-slate-200 rounded-2xl border border-slate-600 p-0 w-[min(26rem,92vw)]">
   <form method="dialog" class="p-4 space-y-3">
     <p id="ask-msg" class="text-sm"></p>
@@ -193,6 +213,6 @@ body.doc-mode iframe{height:70dvh}
   </form>
 </dialog>
 
-<script type="module" src="./js/studio.js?v=14"></script>
+<script type="module" src="./js/studio.js?v=19"></script>
 </body>
 </html>
