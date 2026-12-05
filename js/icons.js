@@ -9,6 +9,7 @@ export const VENDORS = {
   aws: { slug: 'amazonaws', color: 'FF9900', mono: 'aws' },
   gcp: { slug: 'googlecloud', color: '4285F4', mono: 'GC' },
   github: { slug: 'github', color: 'FFFFFF', mono: 'GH' },
+  githubmodels: { slug: 'github', color: 'FFFFFF', mono: 'GH' },
   meta: { slug: 'meta', color: '0866FF', mono: 'M' },
   custom: { color: '94A3B8', mono: '{}' },
 };

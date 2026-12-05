@@ -26,7 +26,9 @@ const decodeJwt = t => { try { return JSON.parse(atob(t.split('.')[1].replace(/-
 
 export class Driver {
   static type = ''; static label = ''; static category = 'custom'; static help = ''; static link = '';
-  static fields = []; static capabilities = [];
+  // Capability fields: `scope` is a RegExp matched against the scopes the credential reports, `needs` names the
+  // scope for the UI, `request` (Google) is the scope asked for at sign-in. `authHint` explains a 401.
+  static fields = []; static capabilities = []; static authHint = '';
   constructor(ctx) { this.ctx = ctx; this.c = ctx.creds; }
   // Returns { identity, scopes|null } so the UI can show what the credential is really allowed to do.
   async inspect() { return { identity: 'credential accepted', scopes: null }; }
@@ -104,6 +106,21 @@ class OpenAIDriver extends Driver {
   }
 }
 
+// GitHub's hosted model catalogue: the OpenAI chat format behind a GitHub token (this is not Copilot chat).
+class GithubModelsDriver extends OpenAIDriver {
+  static type = 'githubmodels'; static label = 'GitHub Models'; static category = 'ai';
+  static help = 'Chat with the models GitHub hosts (OpenAI, Meta, Mistral and others) using your GitHub account. Create a fine-grained personal access token and set the account permission “Models” to Read-only; nothing else is needed. Model IDs look like openai/gpt-4.1.';
+  static authHint = 'GitHub rejected the token: it needs the “Models: Read-only” account permission and must not be expired.';
+  static link = 'https://github.com/settings/personal-access-tokens/new';
+  static fields = [{ id: 'apiKey', label: 'Fine-grained token with Models access', secret: true, placeholder: 'github_pat_…' }];
+  get base() { return 'https://models.github.ai/inference'; }
+  async run(cap, a = {}) {
+    if (cap !== 'models') return super.run(cap, { ...a, model: a.model || SUGGESTED.githubmodels[0] });
+    const { data } = await http(this.ctx, 'https://models.github.ai/catalog/models', { headers: this.h });
+    return (Array.isArray(data) ? data : []).filter(m => !m.supported_output_modalities || m.supported_output_modalities.includes('text')).map(m => m.id);
+  }
+}
+
 class AnthropicDriver extends Driver {
   static type = 'anthropic'; static label = 'Anthropic Claude'; static category = 'ai';
   static help = 'Anthropic API key (called directly from the browser)'; static link = 'https://console.anthropic.com/settings/keys';
@@ -127,27 +144,34 @@ async function googleScopes(ctx, token) {
   return { identity: data.email || data.sub || 'token valid', scopes: String(data.scope || '').split(' ').filter(Boolean) };
 }
 
-// Drive, Docs, Sheets and Tasks only; Google still shows its consent screen.
-export const GOOGLE_ALL_SCOPES = ['drive', 'documents', 'spreadsheets', 'tasks'].map(s => `https://www.googleapis.com/auth/${s}`).join(' ');
+const G_DRIVE = /auth\/drive(\.readonly)?$/, G_TASKS = /auth\/tasks(\.readonly)?$/;
+const G_MAIL = /auth\/gmail\.(readonly|modify|metadata)$|mail\.google\.com/, G_CAL = /auth\/calendar(\.readonly|\.events(\.readonly)?)?$/;
+// Read-only scopes for exactly the permissions that are switched on (all read permissions before the first save).
+export function googleSignInScopes(grants) {
+  const on = GoogleDriver.capabilities.filter(c => grants?.[c.id] ?? !c.write).map(c => c.request);
+  return [...new Set(on)].map(s => `https://www.googleapis.com/auth/${s}`).join(' ');
+}
 const GDOC = 'application/vnd.google-apps.document', GSHEET = 'application/vnd.google-apps.spreadsheet';
 const OFFLINE_MAX = 25, OFFLINE_BYTES = 200_000;
 
 class GoogleDriver extends Driver {
   static type = 'google'; static label = 'Google Workspace'; static category = 'office';
-  static help = 'Easiest: add your OAuth Client ID once, then press “Sign in with Google”. Or paste an access token from the OAuth Playground.'; static link = 'https://console.cloud.google.com/apis/credentials';
+  static help = 'Easiest: add your OAuth Client ID once, then press “Sign in with Google”; it asks Google for read-only access to the permissions switched on below. The Client ID must list this site under Authorised JavaScript origins, and the Drive, Tasks, Gmail and Calendar APIs must be enabled in that Google Cloud project. Or paste an access token from the OAuth Playground. Tokens last about an hour.';
+  static authHint = 'The Google token has expired or was revoked: press “Sign in with Google” again.'; static link = 'https://console.cloud.google.com/apis/credentials';
   static fields = [
     { id: 'accessToken', label: 'OAuth access token (filled by Sign in)', secret: true, placeholder: 'ya29…' },
     { id: 'clientId', label: 'OAuth Client ID (for Sign in)', optional: true, placeholder: '123-abc.apps.googleusercontent.com' }
   ];
   static capabilities = [
-    { id: 'drive.list', label: 'Drive: list files', scope: ['auth/drive'] },
-    { id: 'drive.read', label: 'Drive: read a chosen file', scope: ['auth/drive'], browse: true },
-    { id: 'drive.sync', label: 'Drive: save recent files for offline use', scope: ['auth/drive'] },
-    { id: 'docs.recent', label: 'Docs: read recent documents', scope: ['auth/drive', 'auth/documents'] },
-    { id: 'sheets.recent', label: 'Sheets: read recent spreadsheets', scope: ['auth/drive', 'auth/spreadsheets'] },
-    { id: 'tasks.list', label: 'Tasks: open tasks', scope: ['auth/tasks'] },
-    { id: 'gmail.list', label: 'Gmail: list messages', scope: ['auth/gmail', 'mail.google.com'] },
-    { id: 'calendar.list', label: 'Calendar: upcoming events', scope: ['auth/calendar'] }
+    { id: 'drive.list', label: 'Drive: list files', scope: G_DRIVE, needs: 'drive.readonly', request: 'drive.readonly' },
+    { id: 'drive.read', label: 'Drive: read a chosen file', scope: G_DRIVE, needs: 'drive.readonly', request: 'drive.readonly', browse: true },
+    { id: 'drive.sync', label: 'Drive: save recent files for offline use', scope: G_DRIVE, needs: 'drive.readonly', request: 'drive.readonly' },
+    // Docs and Sheets are found and exported through the Drive API, so they need the Drive scope too.
+    { id: 'docs.recent', label: 'Docs: read recent documents', scope: G_DRIVE, needs: 'drive.readonly', request: 'drive.readonly' },
+    { id: 'sheets.recent', label: 'Sheets: read recent spreadsheets', scope: G_DRIVE, needs: 'drive.readonly', request: 'drive.readonly' },
+    { id: 'tasks.list', label: 'Tasks: open tasks', scope: G_TASKS, needs: 'tasks.readonly', request: 'tasks.readonly' },
+    { id: 'gmail.list', label: 'Gmail: list messages', scope: G_MAIL, needs: 'gmail.readonly', request: 'gmail.readonly' },
+    { id: 'calendar.list', label: 'Calendar: upcoming events', scope: G_CAL, needs: 'calendar.readonly', request: 'calendar.readonly' }
   ];
   get h() { return { Authorization: `Bearer ${cleanKey(this.c.accessToken)}` }; }
   inspect() { return googleScopes(this.ctx, this.c.accessToken); }
@@ -191,14 +215,15 @@ class GoogleDriver extends Driver {
 
 class MicrosoftDriver extends Driver {
   static type = 'microsoft'; static label = 'Microsoft 365'; static category = 'office';
-  static help = 'Microsoft Graph access token (e.g. from Graph Explorer).'; static link = 'https://developer.microsoft.com/graph/graph-explorer';
+  static help = 'Microsoft Graph access token (e.g. from Graph Explorer). In Graph Explorer open “Modify permissions” and consent to Files.Read, Mail.Read and Calendars.Read first: a fresh token only carries User.Read. Tokens last about an hour.';
+  static authHint = 'The Microsoft token has expired or is invalid: paste a fresh one from Graph Explorer.'; static link = 'https://developer.microsoft.com/graph/graph-explorer';
   static fields = [{ id: 'accessToken', label: 'Graph access token', secret: true, placeholder: 'eyJ0…' }];
   static capabilities = [
-    { id: 'files.list', label: 'OneDrive: list files', scope: ['Files.'] },
-    { id: 'files.children', label: 'OneDrive: browse folders', scope: ['Files.'], browse: true },
-    { id: 'files.read', label: 'OneDrive: read a chosen file', scope: ['Files.'], browse: true },
-    { id: 'mail.list', label: 'Outlook: list messages', scope: ['Mail.'] },
-    { id: 'calendar.list', label: 'Calendar: upcoming events', scope: ['Calendars.'] }
+    { id: 'files.list', label: 'OneDrive: list files', scope: /^(Files|Sites)\.Read/i, needs: 'Files.Read' },
+    { id: 'files.children', label: 'OneDrive: browse folders', scope: /^(Files|Sites)\.Read/i, needs: 'Files.Read', browse: true },
+    { id: 'files.read', label: 'OneDrive: read a chosen file', scope: /^(Files|Sites)\.Read/i, needs: 'Files.Read', browse: true },
+    { id: 'mail.list', label: 'Outlook: list messages', scope: /^Mail\.Read/i, needs: 'Mail.Read' },
+    { id: 'calendar.list', label: 'Calendar: upcoming events', scope: /^Calendars\.Read/i, needs: 'Calendars.Read' }
   ];
   get h() { return { Authorization: `Bearer ${cleanKey(this.c.accessToken)}` }; }
   async inspect() {
@@ -210,7 +235,12 @@ class MicrosoftDriver extends Driver {
     if (cap === 'files.children' || cap === 'files.read') {
       if (a.id && !/^[\w!-]+$/.test(a.id)) throw new ConnectorError('args', 'Bad item id');
       if (cap === 'files.children') return (await http(this.ctx, `https://graph.microsoft.com/v1.0/me/drive/${a.id ? `items/${a.id}` : 'root'}/children?$top=100&$select=id,name,size,folder`, { headers: this.h })).data.value;
-      const t = (await http(this.ctx, `https://graph.microsoft.com/v1.0/me/drive/items/${a.id}/content`, { headers: this.h })).data;
+      // Not /content: it answers with a cross-origin redirect, which browsers refuse for requests carrying Authorization.
+      // The pre-authenticated download URL is fetched without the token instead.
+      const item = (await http(this.ctx, `https://graph.microsoft.com/v1.0/me/drive/items/${a.id}?$select=id,name,@microsoft.graph.downloadUrl`, { headers: this.h })).data;
+      const dl = item['@microsoft.graph.downloadUrl'];
+      if (!dl) throw new ConnectorError('args', `${a.name || 'This item'} has no downloadable content (is it a folder?)`);
+      const t = (await http(this.ctx, dl)).data;
       return { name: a.name, text: typeof t === 'string' ? t : JSON.stringify(t, null, 2) };
     }
     const g = u => http(this.ctx, `https://graph.microsoft.com/v1.0${u}`, { headers: this.h }).then(r => r.data.value);
@@ -255,8 +285,8 @@ class GcpDriver extends Driver {
     { id: 'projectId', label: 'Project ID', optional: true }
   ];
   static capabilities = [
-    { id: 'project.get', label: 'Resource Manager: project details', scope: ['cloud-platform', 'cloudplatformprojects'] },
-    { id: 'storage.buckets', label: 'Cloud Storage: list buckets', scope: ['cloud-platform', 'devstorage'] }
+    { id: 'project.get', label: 'Resource Manager: project details', scope: /cloud-platform|cloudplatformprojects/, needs: 'cloud-platform' },
+    { id: 'storage.buckets', label: 'Cloud Storage: list buckets', scope: /cloud-platform|devstorage/, needs: 'devstorage.read_only' }
   ];
   get h() { return { Authorization: `Bearer ${cleanKey(this.c.accessToken)}` }; }
   inspect() { return googleScopes(this.ctx, this.c.accessToken); }
@@ -271,15 +301,17 @@ class GcpDriver extends Driver {
 /* ---------- Developer & social ---------- */
 class GithubDriver extends Driver {
   static type = 'github'; static label = 'GitHub'; static category = 'dev';
-  static help = 'Personal access token. Classic tokens report their scopes; fine-grained tokens are enforced by GitHub.'; static link = 'https://github.com/settings/tokens';
+  static help = 'Personal access token. Reading works on public repositories with any token; private repositories need the classic “repo” scope, or a fine-grained token with Contents and Issues access to those repositories. Creating issues needs “repo” (or “public_repo”), or fine-grained Issues: Read and write.';
+  static authHint = 'GitHub rejected the token: it may have expired or been revoked.'; static link = 'https://github.com/settings/tokens';
   static fields = [{ id: 'token', label: 'Personal access token', secret: true, placeholder: 'ghp_… / github_pat_…' }];
   static capabilities = [
     { id: 'user.read', label: 'Read profile' },
-    { id: 'repos.list', label: 'List repositories', scope: ['repo', 'public_repo'] },
-    { id: 'contents.list', label: 'Browse repository files', scope: ['repo', 'public_repo'], browse: true },
-    { id: 'contents.read', label: 'Read a chosen repository file', scope: ['repo', 'public_repo'], browse: true },
-    { id: 'issues.list', label: 'List assigned issues', scope: ['repo', 'public_repo'] },
-    { id: 'issue.create', label: 'Create issues', write: true, scope: ['repo', 'public_repo'] }
+    // Reads need no scope for public data, so they are never locked here; GitHub itself limits private access.
+    { id: 'repos.list', label: 'List repositories' },
+    { id: 'contents.list', label: 'Browse repository files', browse: true },
+    { id: 'contents.read', label: 'Read a chosen repository file', browse: true },
+    { id: 'issues.list', label: 'List assigned issues' },
+    { id: 'issue.create', label: 'Create issues', write: true, scope: /^(repo|public_repo)$/, needs: 'repo' }
   ];
   get h() { return { Authorization: `Bearer ${cleanKey(this.c.token)}`, Accept: 'application/vnd.github+json' }; }
   async inspect() {
@@ -308,8 +340,8 @@ class MetaDriver extends Driver {
   static help = 'Graph API access token from the Meta Graph API Explorer.'; static link = 'https://developers.facebook.com/tools/explorer/';
   static fields = [{ id: 'accessToken', label: 'Graph access token', secret: true, placeholder: 'EAA…' }];
   static capabilities = [
-    { id: 'profile', label: 'Read profile', scope: ['public_profile'] },
-    { id: 'pages.list', label: 'List managed pages', scope: ['pages_show_list'] }
+    { id: 'profile', label: 'Read profile', scope: /^public_profile$/, needs: 'public_profile' },
+    { id: 'pages.list', label: 'List managed pages', scope: /^pages_show_list$/, needs: 'pages_show_list' }
   ];
   q(u) { return http(this.ctx, `https://graph.facebook.com/v21.0${u}${u.includes('?') ? '&' : '?'}access_token=${encodeURIComponent(cleanKey(this.c.accessToken))}`).then(r => r.data); }
   async inspect() {
@@ -340,7 +372,7 @@ class CustomDriver extends Driver {
   async run(cap, a = {}) { return (await http(this.ctx, this.url(a.path), { method: cap === 'get' ? 'GET' : 'POST', headers: this.h, body: cap === 'post' ? a.body ?? {} : undefined })).data; }
 }
 
-export const DRIVERS = [GeminiDriver, OpenAIDriver, AnthropicDriver, MicrosoftDriver, GoogleDriver, AwsDriver, GcpDriver, GithubDriver, MetaDriver, CustomDriver];
+export const DRIVERS = [GeminiDriver, OpenAIDriver, AnthropicDriver, GithubModelsDriver, MicrosoftDriver, GoogleDriver, AwsDriver, GcpDriver, GithubDriver, MetaDriver, CustomDriver];
 
 /* ---------- Manager ---------- */
 const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'api';
@@ -383,13 +415,18 @@ export class ConnectorManager {
   remove(id) { this.vault.delete(id); this.#emit(); }
   #patch(id, fn) { const e = this.vault.get(id); if (!e) return; fn(e); this.vault.set(id, e); this.#emit(); }
   setEnabled(id, on) { this.#patch(id, e => { e.enabled = !!on; }); }
-  setGrant(id, cap, on) { this.#patch(id, e => { e.grants[cap] = !!on; }); }
+  setGrant(id, cap, on) { this.#patch(id, e => { (e.grants ||= {})[cap] = !!on; }); }
 
   // true/false when the provider reported scopes, null when unknown.
   remoteAllows(id, capId) {
     const cap = this.driverOf(id)?.capabilities.find(c => c.id === capId), scopes = this.vault.get(id)?.remote?.scopes;
     if (!cap?.scope || !Array.isArray(scopes)) return null;
-    return cap.scope.some(s => scopes.some(x => x.includes(s)));
+    return scopes.some(x => cap.scope.test(x));
+  }
+  // A permission added after the connector was saved has no stored switch yet: reads default on, writes off.
+  granted(id, capId) {
+    const cap = this.driverOf(id)?.capabilities.find(c => c.id === capId);
+    return !!cap && (this.vault.get(id)?.grants?.[capId] ?? !cap.write);
   }
 
   can(id, capId) {
@@ -397,7 +434,7 @@ export class ConnectorManager {
     if (!this.driverOf(id)?.capabilities.some(c => c.id === capId)) return { ok: false, reason: 'unknown-capability' };
     if (!e || !this.isConfigured(id)) return { ok: false, reason: 'not-connected' };
     if (!e.enabled) return { ok: false, reason: 'disabled' };
-    if (!e.grants?.[capId]) return { ok: false, reason: 'not-granted' };
+    if (!this.granted(id, capId)) return { ok: false, reason: 'not-granted' };
     if (this.remoteAllows(id, capId) === false) return { ok: false, reason: 'provider-denied' };
     return { ok: true };
   }
@@ -410,7 +447,12 @@ export class ConnectorManager {
   async call(id, capId, args) {
     const g = this.can(id, capId);
     if (!g.ok) throw new ConnectorError(g.reason, `${capId} on ${id} is unavailable (${g.reason})`);
-    return this.#driver(id).run(capId, args);
+    try { return await this.#driver(id).run(capId, args); }
+    catch (err) {
+      const hint = this.driverOf(id).authHint;
+      if (err.status === 401 && hint) err.message = `${hint} (${err.message})`;
+      throw err;
+    }
   }
   // Diagnostics only: validates the credential and records the provider-reported scopes.
   async test(id) {

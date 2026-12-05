@@ -1,7 +1,7 @@
 // 2Dev Studio: chat workspace whose integrations are all drivers behind a permission-gated ConnectorManager.
 import { SecureVault, MIN_PASSPHRASE } from './securevault.js';
 import { vendorLogo, CATEGORY_ICONS } from './icons.js';
-import { ConnectorManager, CATEGORIES, GOOGLE_ALL_SCOPES } from './connectors.js';
+import { ConnectorManager, CATEGORIES, googleSignInScopes } from './connectors.js';
 import { googleToken } from './storage-driver.js';
 import { saveDriveFiles, listDriveFiles } from './offline.js';
 import { highlight, detectFormat } from './highlight.js';
@@ -388,7 +388,7 @@ $('ctx-sources').innerHTML = SOURCES.map((x) => `<button type="button" data-src=
 function renderSources() {
   $('ctx-sources').querySelectorAll('[data-src]').forEach((b) => {
     const cap = { github: 'contents.read', google: 'drive.read', microsoft: 'files.read' }[b.dataset.src], g = mgr.can(b.dataset.src, cap);
-    b.disabled = !g.ok; b.title = g.ok ? 'Browse and add files' : (REASONS[g.reason] || g.reason) + (g.reason === 'not-granted' ? ' (re-save the connector to grant the new file permissions)' : '');
+    b.disabled = !g.ok; b.title = g.ok ? 'Browse and add files' : (REASONS[g.reason] || g.reason);
   });
 }
 mgr.onChange(renderSources); renderSources();
@@ -698,9 +698,9 @@ function cardHtml(i) {
   const caps = d.capabilities.map(c => {
     const remote = mgr.remoteAllows(i.id, c.id), denied = remote === false;
     return `<label class="flex items-center gap-2 py-1 text-xs ${configured ? '' : 'cap-off'}">
-      <input type="checkbox" class="sw" data-grant="${c.id}" ${e?.grants?.[c.id] && !denied ? 'checked' : ''} ${configured && !denied ? '' : 'disabled'} />
+      <input type="checkbox" class="sw" data-grant="${c.id}" ${configured && mgr.granted(i.id, c.id) && !denied ? 'checked' : ''} ${configured && !denied ? '' : 'disabled'} />
       <span class="flex-1">${esc(c.label)}</span>${c.write ? badge('WRITE', 'border-rose-500/40 text-rose-300') : ''}
-      ${remote === true ? badge('✓ key allows', 'border-emerald-500/40 text-emerald-300') : denied ? badge('✗ key lacks scope', 'border-rose-500/40 text-rose-300') : ''}</label>`;
+      ${remote === true ? badge('✓ key allows', 'border-emerald-500/40 text-emerald-300') : denied ? badge(`✗ key lacks ${esc(c.needs || 'scope')}`, 'border-rose-500/40 text-rose-300') : ''}</label>`;
   }).join('');
   const r = e?.remote, note = testNotes.get(i.id);
   return `<details data-id="${esc(i.id)}" class="bg-[#1e293b]/70 border border-slate-700 rounded-xl" ${openCards.has(i.id) ? 'open' : ''}>
@@ -782,7 +782,7 @@ $('conn-body').addEventListener('click', async (e) => {
     const clientId = card.querySelector('[data-f="clientId"]').value.trim();
     if (!clientId) { testNotes.set(id, { err: true, msg: 'Enter your OAuth Client ID first' }); renderConnections(); return; }
     testNotes.set(id, { msg: 'Waiting for Google sign-in…' }); renderConnections();
-    try { mgr.save(id, { credentials: { accessToken: await googleToken(clientId, GOOGLE_ALL_SCOPES), clientId } }); mgr.setEnabled(id, true); }
+    try { mgr.save(id, { credentials: { accessToken: await googleToken(clientId, googleSignInScopes(mgr.vault.get(id)?.grants)), clientId } }); mgr.setEnabled(id, true); }
     catch (err) { testNotes.set(id, { err: true, msg: `Google sign-in failed: ${err.message}` }); renderConnections(); return; }
   }
   if (b.dataset.act === 'save') {

@@ -28,10 +28,14 @@ Open **Connections** (top right). Each integration is a *driver* with credential
 
 - **Master switch** per connector: off means no API call is ever attempted.
 - **Per-permission switches**: read capabilities start on after you connect; **write capabilities start off**.
-- **Save & verify** calls the provider and shows who the key belongs to and, where the provider reports them, the key's own scopes. A permission the key lacks is marked "✗ key lacks scope" and locked.
+- **Save & verify** calls the provider and shows who the key belongs to and, where the provider reports them, the key's own scopes. A permission the key lacks is marked "✗ key lacks <scope>" (naming the scope to add) and locked. Permissions added by an app update are on by default for reads and off for writes; no re-save needed.
 - Anything not connected / switched off / not granted is **greyed out** (actions, model loading, chat) with a tooltip saying why. The gate is enforced in the manager, so a disabled feature cannot reach the network even if called from code.
 - **Custom APIs**: add as many header-authenticated REST APIs as you like (base URL, key, header name/prefix); GET is on, POST is opt-in.
-- **Sign in with Google** (Google Workspace card): enter your OAuth Client ID and press it to fetch a token. 🧪
+- **Sign in with Google** (Google Workspace card): enter your OAuth Client ID and press it to fetch a token. It requests **read-only** scopes for the permissions switched on (Drive, Tasks, Gmail, Calendar); switch one off first to leave it out. 🧪
+  - The Client ID must list this site's origin (e.g. `https://2dev-uk.github.io`) under *Authorised JavaScript origins*, the Drive/Tasks/Gmail/Calendar APIs must be enabled in that Google Cloud project, and while the consent screen is in *Testing* your account must be a test user.
+- **Microsoft**: a fresh Graph Explorer token only has `User.Read`. Use *Modify permissions* to consent to `Files.Read`, `Mail.Read` and `Calendars.Read`, then copy the token.
+- **GitHub**: reads work on public repositories with any token. Private repositories need the classic `repo` scope or a fine-grained token with Contents/Issues access; creating issues needs `repo`/`public_repo` or fine-grained *Issues: Read and write*.
+- Google and Microsoft tokens expire after about an hour; a 401 is reported as "token expired" with what to do.
 - "Forget key" removes the key; "Remember on this device" unticked keeps it in the tab only.
 
 | Connector | Capabilities | Status |
@@ -39,11 +43,12 @@ Open **Connections** (top right). Each integration is a *driver* with credential
 | Google Gemini | chat, list models, transcribe | ✅ gating/persistence tested; 🧪 live calls |
 | OpenAI-compatible (OpenAI, OpenRouter, Groq, Ollama…) | chat, list models | 🧪 |
 | Anthropic Claude | chat, list models | 🧪 |
-| Microsoft 365 (Graph token) | OneDrive files, Outlook mail, Calendar (read) | 🧪 |
+| GitHub Models (fine-grained token, *Models: Read-only*) | chat, list models | 🧪 request shape ✅ tested. This is GitHub's hosted model catalogue; GitHub Copilot chat itself has no public API |
+| Microsoft 365 (Graph token) | OneDrive files, Outlook mail, Calendar (read) | 🧪 scope check and file download path ✅ tested |
 | Google Workspace (OAuth token) | Drive files, Gmail list, Calendar (read); scope check via tokeninfo | 🧪 |
 | AWS (IAM key, SigV4) | STS identity, S3 list buckets | 🧪 signing ✅ (AWS test vector); AWS endpoints often lack browser CORS, so calls may fail without a proxy |
 | Google Cloud (access token) | project details, Storage buckets | 🧪 |
-| GitHub (PAT) | profile, repos, assigned issues, **create issue** (write) | 🧪 scope detection for classic tokens |
+| GitHub (PAT) | profile, repos, browse/read files, assigned issues, **create issue** (write) | 🧪 only issue creation is scope-locked (classic tokens) |
 | Meta Graph (token) | profile, managed pages; permission check | 🧪 |
 | Custom API | GET, POST | ✅ request/header logic tested |
 | OAuth sign-in flows (one-click Google/Microsoft/GitHub login) | 🚧 | Today you paste a token; tokens from OAuth playgrounds expire quickly |
@@ -86,7 +91,7 @@ Chips under **Connected actions** run a permitted read capability and attach the
 
 ## 7. Development
 
-- `npm test` runs the Node tests (46 passing): storage/lineage/model/chat, Markdown rendering, `.docx` extraction, plus `tests/connectors.test.js` (permission gating, scope handling, custom APIs, vault persistence, SigV4 vector) and `tests/securevault.test.js` (encryption, lock/unlock, migration).
+- `npm test` runs the Node tests (51 passing): storage/lineage/model/chat, Markdown rendering, `.docx` extraction, plus `tests/connectors.test.js` (permission gating, scope handling, custom APIs, vault persistence, SigV4 vector) and `tests/securevault.test.js` (encryption, lock/unlock, migration).
 - Tailwind and fonts load from CDNs. `sw.js` caches the app files and those CDN files after the first online visit, so the page opens and stays styled offline; provider calls still need internet.
 - Offline: an amber bar lists Google Drive files saved with the "Drive: save recent files for offline use" action; click one to add it to the context files. 🧪 (bar ✅, Drive sync needs a live token)
 - Default models come from the first entry per provider in `SUGGESTED` (`js/models.js`); update that list when providers rename models.

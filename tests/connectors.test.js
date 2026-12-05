@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ConnectorManager, ConnectorError } from '../js/connectors.js';
+import { ConnectorManager, ConnectorError, googleSignInScopes } from '../js/connectors.js';
 import { Vault } from '../js/vault.js';
 import { signV4 } from '../js/sigv4.js';
 
@@ -24,12 +24,65 @@ test('features stay locked until connected, enabled and granted; writes are opt-
   assert.equal(calls, 0, 'no network attempt while locked');
 });
 
-test('provider-reported scopes lock capabilities the token cannot perform', async () => {
+test('provider-reported scopes lock only what the token cannot do', async () => {
   const { mgr } = mk(reply({ login: 'me' }, { 'x-oauth-scopes': 'read:user' }));
   mgr.save('github', { credentials: { token: 'ghp_x' } });
+  mgr.setGrant('github', 'issue.create', true);
   assert.equal((await mgr.test('github')).identity, 'me');
-  assert.equal(mgr.can('github', 'repos.list').reason, 'provider-denied');
-  assert.ok(mgr.can('github', 'user.read').ok);
+  assert.equal(mgr.can('github', 'issue.create').reason, 'provider-denied');
+  assert.ok(mgr.can('github', 'repos.list').ok, 'public reads need no scope');
+
+  const jwt = `x.${btoa(JSON.stringify({ scp: 'User.Read Files.Read.All' }))}.y`;
+  const ms = mk(reply({ userPrincipalName: 'me@x.test' })).mgr;
+  ms.save('microsoft', { credentials: { accessToken: jwt } });
+  await ms.test('microsoft');
+  assert.ok(ms.can('microsoft', 'files.read').ok);
+  assert.equal(ms.can('microsoft', 'mail.list').reason, 'provider-denied');
+});
+
+test('permissions added after a connector was saved default to on for reads, off for writes', () => {
+  const { mgr } = mk(reply([]));
+  mgr.save('github', { credentials: { token: 'ghp_x' } });
+  mgr.vault.get('github').grants = { 'user.read': true }; // as stored by an older version
+  assert.ok(mgr.can('github', 'contents.read').ok);
+  assert.equal(mgr.can('github', 'issue.create').reason, 'not-granted');
+  mgr.setGrant('github', 'contents.read', false);
+  assert.equal(mgr.can('github', 'contents.read').reason, 'not-granted');
+});
+
+test('OneDrive file read uses the download URL without sending the token to it', async () => {
+  const seen = [];
+  const { mgr } = mk(async (u, o) => { seen.push({ u, o }); return reply(u.includes('graph.microsoft.com') ? { '@microsoft.graph.downloadUrl': 'https://dl.test/f' } : 'hello')(); });
+  mgr.save('microsoft', { credentials: { accessToken: 'tok' } });
+  assert.deepEqual(await mgr.call('microsoft', 'files.read', { id: 'ABC!1', name: 'a.txt' }), { name: 'a.txt', text: 'hello' });
+  assert.ok(!seen[0].u.includes('/content'));
+  assert.equal(seen[1].u, 'https://dl.test/f'); assert.equal(seen[1].o.headers.Authorization, undefined);
+});
+
+test('Google sign-in asks for read-only scopes of the switched-on permissions only', () => {
+  const all = googleSignInScopes(undefined).split(' ');
+  assert.deepEqual(all.map(s => s.split('/auth/')[1]), ['drive.readonly', 'tasks.readonly', 'gmail.readonly', 'calendar.readonly']);
+  assert.ok(!googleSignInScopes({ 'gmail.list': false }).includes('gmail'));
+});
+
+test('an expired token is explained instead of surfacing a bare 401', async () => {
+  const { mgr } = mk(async () => ({ ok: false, status: 401, text: async () => '{"error":{"message":"Invalid Credentials"}}', headers: { get: () => null } }));
+  mgr.save('google', { credentials: { accessToken: 'old' } });
+  await assert.rejects(mgr.call('google', 'drive.list'), /Sign in with Google.*Invalid Credentials/);
+});
+
+test('GitHub Models chats through its own endpoint and lists text models by ID', async () => {
+  const seen = [];
+  const { mgr } = mk(async (u, o) => { seen.push({ u, o }); return reply(u.includes('/catalog/')
+    ? [{ id: 'openai/gpt-4.1', supported_output_modalities: ['text'] }, { id: 'openai/text-embedding-3-small', supported_output_modalities: ['embeddings'] }]
+    : { choices: [{ message: { content: 'hi' } }], usage: {} })(); });
+  mgr.save('githubmodels', { credentials: { apiKey: 'github_pat_x' } });
+  assert.deepEqual(await mgr.call('githubmodels', 'models'), ['openai/gpt-4.1']);
+  const r = await mgr.call('githubmodels', 'chat', { contents: [{ role: 'user', parts: [{ text: 'yo' }] }], model: 'openai/gpt-4.1', maxTokens: 50 });
+  assert.equal(r.text, 'hi');
+  assert.equal(seen[1].u, 'https://models.github.ai/inference/chat/completions');
+  assert.equal(seen[1].o.headers.Authorization, 'Bearer github_pat_x');
+  assert.deepEqual(JSON.parse(seen[1].o.body), { model: 'openai/gpt-4.1', messages: [{ role: 'user', content: 'yo' }], max_tokens: 50 });
 });
 
 test('custom connectors are added per instance and call with their header', async () => {
