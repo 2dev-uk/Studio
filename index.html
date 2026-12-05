@@ -8,9 +8,14 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-<script>tailwind.config={darkMode:'class',theme:{extend:{fontFamily:{sans:['Inter','system-ui','sans-serif'],mono:['JetBrains Mono','monospace']}}}};</script>
+<script>if(window.tailwind)tailwind.config={darkMode:'class',theme:{extend:{fontFamily:{sans:['Inter','system-ui','sans-serif'],mono:['JetBrains Mono','monospace']}}}};</script>
 <style>
-body{min-height:100dvh;padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}
+body{min-height:100dvh;padding:0 env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}
+#topbar{position:sticky;top:0;z-index:30;padding-top:env(safe-area-inset-top,0);background:#1e293b}
+#conn-panel{position:fixed;inset:0;margin:0 0 0 auto;width:min(32rem,100vw);max-width:100vw;height:100dvh;max-height:100dvh;padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) 0;border:0;border-left:1px solid #334155;background:#0f172a;color:#e2e8f0;flex-direction:column;box-shadow:0 25px 50px -12px rgba(0,0,0,.5)}
+#conn-panel[open]{display:flex;animation:conn-in .15s ease-out}
+#conn-panel::backdrop{background:rgba(0,0,0,.6)}
+@keyframes conn-in{from{transform:translateX(100%)}}
 ::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-track{background:#0f172a}::-webkit-scrollbar-thumb{background:#334155;border-radius:9999px}
 .md-render h1,.md-render h2,.md-render h3{color:#38bdf8;font-weight:600;margin:.5rem 0 .25rem}
 .md-render p{margin:.35rem 0}.md-render p:first-child{margin-top:0}.md-render p:last-child{margin-bottom:0}
@@ -21,6 +26,8 @@ body{min-height:100dvh;padding:env(safe-area-inset-top,0) env(safe-area-inset-ri
 .md-render pre{background:#090d16;border:1px solid #1e293b;border-radius:.65rem;padding:.65rem .8rem;overflow-x:auto;margin:.5rem 0}
 .md-render pre code{background:transparent;border:none;padding:0;color:#6ee7b7;font-size:.75rem;line-height:1.5}
 .md-render img{max-width:100%;border-radius:.5rem;margin:.25rem 0}
+.md-render a{color:#38bdf8;text-decoration:underline}.md-render hr{border-color:#334155;margin:.5rem 0}.md-render li>ul,.md-render li>ol{margin:.1rem 0}
+.md-render table{display:block;overflow-x:auto;border-collapse:collapse;margin:.4rem 0;font-size:.8rem}.md-render th,.md-render td{border:1px solid #334155;padding:.25rem .5rem;text-align:left}.md-render th{background:#0f172a;font-weight:600}
 #editor{outline:none;overflow-y:auto}
 #editor:empty:before{content:attr(data-placeholder);color:#64748b;pointer-events:none}
 #editor pre{background:#090d16;border:1px solid #1e293b;border-radius:.5rem;padding:.4rem .6rem;font-family:'JetBrains Mono',monospace;font-size:.78rem;color:#6ee7b7}
@@ -49,15 +56,16 @@ body.doc-mode iframe{height:70dvh}
 </head>
 <body class="bg-[#0f172a] text-slate-200 font-sans antialiased flex flex-col">
 
-<header class="bg-[#1e293b] border-b border-slate-700/80 px-3 sm:px-5 py-3 flex items-center justify-between gap-2 shrink-0 sticky top-0 z-30">
+<div id="topbar" class="shrink-0">
+<header class="bg-[#1e293b] border-b border-slate-700/80 px-3 sm:px-5 py-3 flex items-center justify-between gap-2">
   <div class="flex items-center gap-2.5 min-w-0">
     <div class="w-8 h-8 rounded-lg bg-sky-500/15 border border-sky-500/35 flex items-center justify-center shrink-0"><span class="font-mono text-xs font-bold text-sky-400">2D</span></div>
     <h1 class="text-xs sm:text-sm font-mono font-semibold text-slate-100 truncate">2Dev Studio</h1>
   </div>
-  <button id="open-conn" class="px-3 py-1.5 rounded-full text-[11px] font-mono border flex items-center gap-1.5 shrink-0 bg-[#0f172a] border-slate-600 hover:border-sky-500"><span id="vault-dot" class="w-2 h-2 rounded-full"></span><span id="vault-text"></span></button>
+  <button id="open-conn" type="button" title="Connections: add API keys and set permissions" aria-haspopup="dialog" class="px-3 py-1.5 rounded-full text-[11px] font-mono border flex items-center gap-1.5 shrink-0 bg-[#0f172a] border-slate-600 hover:border-sky-500"><span id="vault-dot" class="w-2 h-2 rounded-full bg-slate-500"></span><span id="vault-text">Connections</span></button>
 </header>
 
-<div id="strip" class="sticky top-0 z-30 bg-[#0b1220]/95 backdrop-blur border-b border-slate-800 px-3 sm:px-5 py-2">
+<div id="strip" class="bg-[#0b1220] border-b border-slate-800 px-3 sm:px-5 py-2">
   <div class="max-w-5xl mx-auto flex items-center gap-3 text-[10px] font-mono text-slate-400" title="Context sent with each request">
     <span class="shrink-0">Words <b id="word-count" class="text-slate-200">0</b></span>
     <div class="gauge flex-1 min-w-[4rem]"><div id="g-pin" class="bg-amber-400"></div><div id="g-turn" class="bg-sky-400"></div></div>
@@ -66,12 +74,13 @@ body.doc-mode iframe{height:70dvh}
     <select id="win" class="fld !w-auto !py-0.5 shrink-0"><option value="32768">32k</option><option value="131072">128k</option><option value="1048576">1M</option></select>
   </div>
 </div>
-<div id="offline-bar" class="hidden sticky top-[41px] z-20 bg-amber-500/15 border-b border-amber-500/40 px-3 sm:px-5 py-2 text-xs text-amber-200" role="alert">
+<div id="offline-bar" class="hidden bg-amber-500/15 border-b border-amber-500/40 px-3 sm:px-5 py-2 text-xs text-amber-200" role="alert">
   <div class="max-w-5xl mx-auto space-y-1.5"><div class="font-semibold">⚠ You are offline. AI replies and Google calls are paused. Saved Google Drive files are still available:</div><div id="offline-list" class="flex flex-wrap gap-1.5"></div></div>
+</div>
 </div>
 <main class="flex-1 w-full max-w-5xl mx-auto p-3 sm:p-5 space-y-4">
   <div class="flex flex-col gap-4 min-w-0">
-    <div id="ai-none" class="hidden text-xs text-amber-300 bg-[#1e293b]/80 border border-amber-500/30 rounded-2xl p-3">No AI connector is active. Open <b>Connections</b>, add a key and leave “Chat completions” permitted.</div>
+    <div id="ai-none" class="hidden text-xs text-amber-300 bg-[#1e293b]/80 border border-amber-500/30 rounded-2xl p-3">No AI connector is active. Open <button type="button" data-open-conn class="font-bold underline">Connections</button>, add a key and leave “Chat completions” permitted.</div>
 
     <details class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl px-4 py-3 space-y-2 shadow-lg">
       <summary class="cursor-pointer list-none text-xs font-mono font-semibold uppercase tracking-wider">Connected actions <span class="normal-case text-slate-500 font-normal">· results attach as context · greyed = not permitted</span></summary>
@@ -79,8 +88,8 @@ body.doc-mode iframe{height:70dvh}
     </details>
 
     <details id="ctx-area" class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl px-4 py-3 space-y-2 shadow-lg">
-      <summary class="cursor-pointer list-none text-xs font-mono font-semibold uppercase tracking-wider">Context files <span id="ctx-count" class="normal-case text-slate-500 font-normal"></span></summary>
-      <div id="ctx-drop" class="border border-dashed border-slate-600 rounded-xl p-4 text-center text-xs text-slate-400">Drop files here or <button id="ctx-pick" type="button" class="underline text-sky-300">browse</button><br><span class="text-[10px] text-slate-500">Text, code, JSON, CSV, Markdown and images. Sent with every message until removed.</span>
+      <summary class="cursor-pointer list-none text-xs font-mono font-semibold uppercase tracking-wider">Context files <span class="normal-case text-slate-500 font-normal">· sent with every message</span> <span id="ctx-count" class="normal-case text-slate-500 font-normal"></span></summary>
+      <div id="ctx-drop" class="border border-dashed border-slate-600 rounded-xl p-4 text-center text-xs text-slate-400">Drop files here or <button id="ctx-pick" type="button" class="underline text-sky-300">browse</button><br><span class="text-[10px] text-slate-500">Text, code, JSON, CSV, Markdown, Word (.docx), PDF and images. Sent with every message until removed.</span>
         <input type="file" id="ctx-input" multiple class="hidden" /></div>
       <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">Add from: <span id="ctx-sources" class="flex flex-wrap gap-1.5"></span></div>
       <div id="ctx-browse" class="hidden bg-[#0f172a] border border-slate-700 rounded-xl p-2"></div>
@@ -89,8 +98,8 @@ body.doc-mode iframe{height:70dvh}
 
     <section class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl p-4 flex flex-col gap-3 shadow-lg">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/80 pb-2.5">
-        <h2 class="flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider"><button id="chat-pause" type="button" disabled title="Pause: stop the running request" aria-label="Pause" class="w-6 h-6 rounded-md border border-slate-700 text-[11px] leading-none text-slate-400 disabled:opacity-40">⏸</button>Chat</h2>
-        <div class="flex gap-2"><button id="new-doc" title="Switch to file editor mode: one document the AI revises instead of a string of replies" class="px-3 py-1.5 rounded-xl bg-[#0f172a] border border-amber-500/40 text-[11px] font-mono text-amber-300 hover:border-amber-400">📄 File editor mode</button><button id="clear" class="px-3 py-1.5 rounded-xl bg-[#0f172a] border border-slate-700 text-[11px] font-mono text-slate-400 hover:text-slate-200">Clear</button></div>
+        <h2 class="text-xs font-mono font-semibold uppercase tracking-wider">Chat</h2>
+        <div class="flex gap-2"><button id="new-doc" title="Switch to file editor mode: one document the AI revises instead of a string of replies" class="px-3 py-1.5 rounded-xl bg-[#0f172a] border border-amber-500/40 text-[11px] font-mono text-amber-300 hover:border-amber-400">📄 File editor mode</button><button id="clear" title="Clear this conversation" class="px-3 py-1.5 rounded-xl bg-[#0f172a] border border-slate-700 text-[11px] font-mono text-slate-400 hover:text-slate-200">Clear</button></div>
       </div>
       <div id="chat-log" class="min-h-[250px] max-h-[52dvh] overflow-y-auto space-y-3 p-2.5 rounded-xl bg-[#0f172a]/80 border border-slate-800 flex flex-col"></div>
       <div id="doc-section" class="hidden flex flex-col gap-2">
@@ -108,7 +117,7 @@ body.doc-mode iframe{height:70dvh}
         <div id="attach-tray" class="hidden flex-wrap gap-2 px-3 pt-2"></div>
         <div id="editor" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Message… (paste images, rich text)" class="px-3.5 py-2.5 text-sm text-slate-100 min-h-[44px] max-h-32"></div>
         <div class="flex items-center gap-1.5 px-2 pb-2">
-          <button type="button" id="btn-attach" title="Add context files" class="tb text-base">📎</button>
+          <button type="button" id="btn-attach" title="Attach files to this message only" class="tb text-base">📎</button>
           <input type="file" id="file-input" multiple class="hidden" />
           <button type="button" id="btn-format" title="Open rich text tools" class="tb">Aa</button>
           <button type="button" id="btn-expand" title="Expand composer" class="tb">⤢</button>
@@ -120,7 +129,7 @@ body.doc-mode iframe{height:70dvh}
         </div>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <span class="text-[11px] font-mono text-slate-400">AI suggestions:</span>
+        <span class="text-[11px] font-mono text-slate-400">Quick prompts:</span>
         <button data-q="Say Hi" class="quick px-3 py-1.5 rounded-xl bg-sky-500/15 border border-sky-500/35 text-sky-200 text-xs">Say Hi</button>
         <button data-q="Test Markdown" class="quick px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-200 text-xs">Test Markdown</button>
         <button data-q="Summarise our conversation so far in five bullet points." class="quick px-3 py-1.5 rounded-xl bg-violet-500/15 border border-violet-500/35 text-violet-200 text-xs">Summarise chat</button>
@@ -145,23 +154,20 @@ body.doc-mode iframe{height:70dvh}
     </section>
   </div>
 
-  <aside class="flex flex-col gap-4 min-w-0">
-
-    <a href="./prototype/" class="hidden"></a>
+  <footer>
     <p class="text-[10px] text-slate-500 px-1">Earlier experiments: <a class="underline" href="./prototype/one.html">01</a> <a class="underline" href="./prototype/two.html">02</a> <a class="underline" href="./prototype/three.html">03</a> <a class="underline" href="./prototype/four.html">04</a> <a class="underline" href="./prototype/five.html">05</a> · <a class="underline" href="./legacy.html">Legacy Studio</a></p>
-  </aside>
+  </footer>
 </main>
 
 <!-- Connections -->
-<div id="conn-overlay" class="hidden fixed inset-0 z-40 bg-black/60"></div>
-<aside id="conn-panel" class="fixed top-0 right-0 bottom-0 z-50 w-full max-w-lg bg-[#0f172a] border-l border-slate-700 shadow-2xl transform translate-x-full transition-transform flex flex-col">
+<dialog id="conn-panel" aria-labelledby="conn-title">
   <div class="px-4 py-3 border-b border-slate-700 flex items-center justify-between bg-[#1e293b]">
-    <div><h2 class="text-sm font-mono font-semibold">Connections &amp; permissions</h2><p class="text-[10px] text-slate-400">Keys stay on this device. Switch a connector or a single permission off and its features are greyed out and never call the API.</p></div>
-    <button id="close-conn" class="tb text-lg" title="Close">×</button>
+    <div><h2 id="conn-title" class="text-sm font-mono font-semibold">Connections &amp; permissions</h2><p class="text-[10px] text-slate-400">Keys stay on this device. Switch a connector or a single permission off and its features are greyed out and never call the API.</p></div>
+    <button id="close-conn" type="button" class="tb text-lg shrink-0" title="Close" aria-label="Close">×</button>
   </div>
   <div id="conn-body" class="flex-1 overflow-y-auto p-3 space-y-4"></div>
   <div id="storage-note" class="px-4 py-2 border-t border-slate-800 text-[10px] text-slate-500"></div>
-</aside>
+</dialog>
 
 <dialog id="model-dlg" class="bg-[#1e293b] text-slate-200 rounded-2xl border border-slate-600 p-0 w-[min(52rem,96vw)] max-h-[90dvh]">
   <div class="flex flex-col max-h-[90dvh]">
@@ -179,7 +185,14 @@ body.doc-mode iframe{height:70dvh}
   </div>
 </dialog>
 
+<dialog id="ask-dlg" class="bg-[#1e293b] text-slate-200 rounded-2xl border border-slate-600 p-0 w-[min(26rem,92vw)]">
+  <form method="dialog" class="p-4 space-y-3">
+    <p id="ask-msg" class="text-sm"></p>
+    <input id="ask-input" class="fld" autocomplete="off" aria-labelledby="ask-msg" />
+    <div class="flex justify-end gap-2"><button type="button" id="ask-cancel" class="act !text-xs">Cancel</button><button id="ask-ok" value="ok" class="px-4 py-1.5 rounded-lg bg-sky-500 text-slate-950 text-xs font-semibold">OK</button></div>
+  </form>
+</dialog>
 
-<script type="module" src="./js/studio.js?v=8"></script>
+<script type="module" src="./js/studio.js?v=10"></script>
 </body>
 </html>

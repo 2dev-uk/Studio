@@ -4,8 +4,10 @@ import { vendorLogo, CATEGORY_ICONS } from './icons.js';
 import { ConnectorManager, CATEGORIES, GOOGLE_ALL_SCOPES } from './connectors.js';
 import { googleToken } from './storage-driver.js';
 import { saveDriveFiles, listDriveFiles } from './offline.js';
-import { DEFAULT_GEMINI_MODEL } from './model-adapter.js';
 import { highlight, detectFormat } from './highlight.js';
+import { md, esc } from './markdown.js';
+import { docxText } from './docx.js';
+import { loadChat, saveChat } from './chat-store.js';
 import { isChatModel, modelInfo, estimateCost, fmtUsd, fmtTokens, SUGGESTED, PRICING_LINKS } from './models.js';
 
 const $ = (id) => document.getElementById(id);
@@ -13,7 +15,6 @@ const vault = new SecureVault();
 const mgr = new ConnectorManager({ vault });
 const LEGACY_KEY = '2dev_proto05_byok_key';
 const PREFS_KEY = '2dev:prefs:v1';
-const DEFAULT_MODELS = { gemini: DEFAULT_GEMINI_MODEL, openai: 'gpt-4o-mini', anthropic: 'claude-sonnet-4-5' };
 const REASONS = {
   'not-connected': 'Not connected: add credentials in Connections',
   disabled: 'Connector is switched off',
@@ -32,23 +33,19 @@ const state = {
   pinnedId: null, nextId: 1
 };
 
-/* ---------- Safe markdown ---------- */
-const esc = (r) => String(r).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function md(text) {
-  const blocks = [];
-  let s = String(text).replace(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g, (_, l, c) => { blocks.push(`<pre><code>${highlight(c.trim(), l)}</code></pre>`); return `@@B${blocks.length - 1}@@`; });
-  s = esc(s);
-  s = s.replace(/^### (.+)$/gm, '<h3>$1</h3>').replace(/^## (.+)$/gm, '<h2>$1</h2>').replace(/^# (.+)$/gm, '<h1>$1</h1>');
-  s = s.replace(/^&gt; (.+)$/gm, '<blockquote>$1</blockquote>');
-  s = s.replace(/^\d+\. (.+)$/gm, '<oli>$1</oli>').replace(/(<oli>.*<\/oli>\n?)+/g, (m) => `<ol>${m.trim().replace(/oli>/g, 'li>')}</ol>`);
-  s = s.replace(/^[-*] (.+)$/gm, '<li>$1</li>').replace(/(<li>.*<\/li>\n?)+/g, (m) => `<ul>${m.trim()}</ul>`);
-  s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\*(.+?)\*/g, '<em>$1</em>').replace(/`([^`]+)`/g, '<code>$1</code>');
-  s = s.split(/\n{2,}/).map((c) => {
-    const t = c.trim(); if (!t) return '';
-    return /^<(h[1-3]|ul|ol|blockquote|pre)|^@@B/.test(t) ? t : `<p>${t.replace(/\n/g, '<br />')}</p>`;
-  }).join('');
-  return s.replace(/@@B(\d+)@@/g, (_, i) => blocks[+i]);
+/* ---------- In-app confirm / prompt (replaces the browser's own pop-ups) ---------- */
+// Resolves true/false, or with input: the entered string / null when cancelled.
+function ask(message, { input = false, value = '', ok = 'OK' } = {}) {
+  return new Promise((res) => {
+    const d = $('ask-dlg'), i = $('ask-input');
+    $('ask-msg').textContent = message; $('ask-ok').textContent = ok;
+    i.hidden = !input; i.value = value;
+    d.returnValue = '';
+    d.onclose = () => res(d.returnValue === 'ok' ? (input ? i.value : true) : (input ? null : false));
+    d.showModal(); (input ? i : $('ask-ok')).focus();
+  });
 }
+$('ask-cancel').onclick = () => $('ask-dlg').close('');
 
 /* ---------- Message rendering ---------- */
 const time = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -156,8 +153,7 @@ function renderAll() {
   const nd = $('new-doc');
   nd.textContent = doc ? '💬 Chat mode' : '📄 File editor mode';
   nd.title = doc ? 'Back to chat mode: the document stays in the chat as a normal reply' : 'Switch to file editor mode: one document the AI revises instead of a string of replies';
-  $('chat-pause').disabled = !state.busy;
-  renderGauge();
+  renderGauge(); persist();
 }
 const fmtElapsed = (ms) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 setInterval(() => document.querySelectorAll('[data-elapsed]').forEach((n) => {
@@ -178,7 +174,8 @@ function exportMsg(m) {
   a.href = URL.createObjectURL(blob); a.download = `message-${m.id}.md`; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-function copyText(t) {
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return; } catch { /* insecure context or denied: fall back */ }
   const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;opacity:0';
   document.body.appendChild(ta); ta.select();
   try { document.execCommand('copy'); } catch (e) {}
@@ -238,7 +235,6 @@ const onDraftInput = (e) => {
 };
 $('chat-log').addEventListener('input', onDraftInput);
 $('doc-body').addEventListener('input', onDraftInput);
-$('chat-pause').onclick = () => state.abort?.abort();
 $('new-doc').onclick = () => {
   if (state.pinnedId !== null && state.history.some((x) => x.id === state.pinnedId && !x.variants)) {
     state.history.forEach((x) => { x.pinned = false; }); state.pinnedId = null; renderAll(); return;
@@ -278,7 +274,6 @@ function syncSend() {
   const show = state.busy || hasPayload();
   btn.classList.toggle('hidden', !show);
   btn.classList.toggle('flex', show);
-  $('chat-pause').disabled = !state.busy;
   $('send-icon').textContent = state.busy ? '■' : '➤';
   btn.title = state.busy ? 'Stop' : 'Send';
   btn.className = btn.className.replace(/bg-(sky|rose)-\d+ hover:bg-(sky|rose)-\d+/, state.busy ? 'bg-rose-500 hover:bg-rose-400' : 'bg-sky-500 hover:bg-sky-400');
@@ -345,9 +340,13 @@ async function readFiles(list, into) {
   for (const f of list) {
     const isImage = f.type.startsWith('image/');
     const isText = f.type.startsWith('text/') || /\.(md|json|js|ts|css|html|py|txt|csv|yml|yaml|xml)$/i.test(f.name);
-    if (isImage) {
-      const data = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result.split(',')[1]); fr.readAsDataURL(f); });
-      into.push({ name: f.name, mime: f.type, data, isImage: true });
+    const b64 = () => new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result.split(',')[1]); fr.readAsDataURL(f); });
+    if (isImage) into.push({ name: f.name, mime: f.type, data: await b64(), isImage: true });
+    // PDFs go to the model as-is (it reads them natively); Word documents are converted to text here.
+    else if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) into.push({ name: f.name, mime: 'application/pdf', data: await b64(), isDoc: true });
+    else if (/\.docx$/i.test(f.name)) {
+      try { into.push({ name: f.name, mime: 'text/plain', text: await docxText(await f.arrayBuffer()) }); }
+      catch (err) { addError(`Could not read ${f.name}: ${err.message}`); }
     } else if (isText) into.push({ name: f.name, mime: 'text/plain', text: await f.text() });
     else { addError(`Unsupported context file type: ${f.name}`); }
   }
@@ -357,8 +356,9 @@ $('file-input').onchange = async (e) => { await readFiles(e.target.files, state.
 // Persistent context: sent with every request until removed.
 const ctxFiles = [];
 function renderCtx() {
-  $('ctx-list').innerHTML = ctxFiles.map((f, i) => `<span class="text-[11px] font-mono bg-slate-800 border border-slate-700 rounded-lg px-2 py-1">${f.isImage ? '🖼' : '📄'} ${esc(f.name)} <button data-crm="${i}" class="ml-1 text-slate-400 hover:text-rose-300" aria-label="Remove">×</button></span>`).join('');
+  $('ctx-list').innerHTML = ctxFiles.map((f, i) => `<span class="text-[11px] font-mono bg-slate-800 border border-slate-700 rounded-lg px-2 py-1">${f.isImage ? '🖼' : f.isDoc ? '📕' : '📄'} ${esc(f.name)} <button data-crm="${i}" class="ml-1 text-slate-400 hover:text-rose-300" aria-label="Remove">×</button></span>`).join('');
   $('ctx-count').textContent = ctxFiles.length ? `· ${ctxFiles.length} file${ctxFiles.length > 1 ? 's' : ''} in context` : '';
+  persist();
 }
 const addCtx = async (list) => { await readFiles(list, ctxFiles); renderCtx(); renderGauge(); };
 $('ctx-pick').onclick = () => $('ctx-input').click();
@@ -415,7 +415,7 @@ zone.addEventListener('drop', (e) => addCtx(e.dataTransfer.files));
 function renderTray() {
   const t = $('attach-tray');
   t.classList.toggle('hidden', !state.files.length); t.classList.toggle('flex', !!state.files.length);
-  t.innerHTML = state.files.map((f, i) => `<span class="text-[11px] font-mono bg-slate-800 border border-slate-700 rounded-lg px-2 py-1">${f.isImage ? '🖼' : '📄'} ${esc(f.name)} <button data-rm="${i}" class="ml-1 text-slate-400 hover:text-rose-300">×</button></span>`).join('');
+  t.innerHTML = '<span class="text-[10px] font-mono text-slate-500 self-center">This message only:</span>' + state.files.map((f, i) => `<span class="text-[11px] font-mono bg-slate-800 border border-slate-700 rounded-lg px-2 py-1">${f.isImage ? '🖼' : f.isDoc ? '📕' : '📄'} ${esc(f.name)} <button data-rm="${i}" class="ml-1 text-slate-400 hover:text-rose-300" aria-label="Remove ${esc(f.name)}">×</button></span>`).join('');
   syncSend();
 }
 $('attach-tray').addEventListener('click', (e) => {
@@ -449,7 +449,7 @@ function targets() {
   const sel = (prefs.selected || []).map(t => ({ ai: opts.find(o => o.id === t.conn), model: t.model })).filter(t => t.ai && isChatModel(t.ai.type, t.model));
   if (sel.length) return sel;
   const ai = opts.find(o => o.id === prefs.ai) || opts[0];
-  return ai ? [{ ai, model: prefs.models?.[ai.id] || DEFAULT_MODELS[ai.type] || '' }] : [];
+  return ai ? [{ ai, model: prefs.models?.[ai.id] || SUGGESTED[ai.type]?.[0] || '' }] : [];
 }
 const currentAi = () => targets()[0]?.ai || null;
 const chatSettings = () => ({ ...(prefs.temp !== '' && prefs.temp != null ? { temperature: Number(prefs.temp) } : {}), ...(prefs.maxTok ? { maxTokens: Number(prefs.maxTok) } : {}) });
@@ -579,7 +579,7 @@ async function send(rawText) {
     : text;
 
   const parts = [];
-  [...ctxFiles, ...state.files].forEach((f) => parts.push(f.isImage ? { inlineData: { mimeType: f.mime, data: f.data } } : { text: `File: ${f.name}\n\`\`\`\n${f.text}\n\`\`\`` }));
+  [...ctxFiles, ...state.files].forEach((f) => parts.push(f.isImage || f.isDoc ? { inlineData: { mimeType: f.mime, data: f.data } } : { text: `File: ${f.name}\n\`\`\`\n${f.text}\n\`\`\`` }));
   images.forEach((u) => { const m = u.match(/^data:(.+?);base64,(.*)$/); if (m) parts.push({ inlineData: { mimeType: m[1], data: m[2] } }); });
   if (outbound) parts.push({ text: outbound });
 
@@ -595,8 +595,8 @@ async function send(rawText) {
   const contents = selectTurns().included.map((m) => ({ role: m.role, parts: m.parts || [{ text: m.text }] }));
   const hasImg = contents.some((c) => c.parts.some((p) => p.inlineData));
   const blind = hasImg ? ts.filter((t) => !canSee(t.ai, t.model)) : [];
-  if (blind.length === ts.length) { addError(`Images can't be sent: ${blind.map((t) => t.model || t.ai.name).join(', ')} ${blind.length > 1 ? 'are' : 'is'} text-only. Pick a vision model or remove the image.`); state.history.splice(state.history.indexOf(userMsg), 1); renderAll(); return; }
-  if (blind.length) addError(`Images skipped for text-only model(s): ${blind.map((t) => t.model).join(', ')}.`);
+  if (blind.length === ts.length) { addError(`Images and PDFs can't be sent: ${blind.map((t) => t.model || t.ai.name).join(', ')} ${blind.length > 1 ? 'are' : 'is'} text-only. Pick a vision model or remove the attachment.`); state.history.splice(state.history.indexOf(userMsg), 1); renderAll(); return; }
+  if (blind.length) addError(`Images and PDFs skipped for text-only model(s): ${blind.map((t) => t.model).join(', ')}.`);
   const pending = { id: state.nextId++, role: 'pending', started: Date.now(), targets: ts.map((t) => t.model || t.ai.name).join(', '), payload: payloadView({ models: ts.map((t) => t.model), system: systemPrompt(), ...chatSettings(), contents }) };
   state.history.push(pending);
   renderAll();
@@ -665,15 +665,19 @@ $('actions').addEventListener('click', async (e) => {
   const a = actionList()[+b.dataset.n];
   try {
     let args = {};
-    if (a.ask) { const path = prompt('Request path (relative to base URL)', '/'); if (path === null) return; args = { path }; }
+    if (a.ask) { const path = await ask('Request path (relative to base URL)', { input: true, value: '/' }); if (path === null) return; args = { path }; }
     if (a.cap === 'issue.create') {
       const last = [...state.history].reverse().find(m => m.role === 'model');
       if (!last) { addError('No reply to turn into an issue yet.'); return; }
-      const repo = prompt('Repository (owner/name)'); if (!repo) return;
+      const repo = (await ask('Repository (owner/name)', { input: true, ok: 'Create issue' }))?.trim(); if (!repo) return;
       const r = await mgr.call(a.id, a.cap, { repo, title: last.text.split('\n')[0].replace(/^#+\s*/, '').slice(0, 120) || 'From 2Dev Studio', body: last.text });
       state.history.push({ id: state.nextId++, role: 'model', text: `Created issue: ${r.html_url}`, by: 'GitHub', time: time() }); renderAll(); return;
     }
     const data = await mgr.call(a.id, a.cap, args);
+    if (a.cap === 'drive.sync') {
+      await saveDriveFiles(data);
+      state.history.push({ id: state.nextId++, role: 'model', text: `Saved ${data.length} Google Drive file${data.length === 1 ? '' : 's'} on this device. They appear in the offline bar when you have no connection.`, by: 'Google Drive', time: time() }); renderAll(); return;
+    }
     state.files.push({ name: `${a.id}-${a.cap}.json`, mime: 'text/plain', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) });
     renderTray();
   } catch (err) { addError(err.message); }
@@ -711,6 +715,7 @@ function cardHtml(i) {
       <label class="flex items-center gap-2 text-[11px] text-slate-400"><input type="checkbox" data-remember ${e?.remember === false ? '' : 'checked'} /> Remember on this device (uncheck: forgotten when the tab closes)</label>
       <div class="flex flex-wrap gap-2"><button data-act="save" class="px-3 py-1.5 rounded-lg bg-sky-500 text-slate-950 text-xs font-semibold">Save &amp; verify</button>
         <button data-act="test" class="act !text-xs" ${configured && e.enabled ? '' : 'disabled'}>Re-verify</button>
+        ${i.type === 'google' ? '<button data-act="gsignin" class="act !text-xs">Sign in with Google</button>' : ''}
         ${e ? `<button data-act="remove" class="act !text-xs hover:!text-rose-300">${i.type === 'custom' ? 'Delete' : 'Forget key'}</button>` : ''}</div>
       <div class="text-[11px] font-mono ${note?.err ? 'text-rose-300' : 'text-emerald-300'}">${esc(note?.msg || (r ? `Verified as ${r.identity}` : ''))}</div>
       ${r?.scopes ? `<div class="text-[10px] font-mono text-slate-500 break-words">Key scopes: ${esc(r.scopes.join(', ') || '(none)')}</div>` : ''}
@@ -745,12 +750,13 @@ $('conn-body').addEventListener('click', async (e) => {
     else if (b.dataset.vact === 'set-pass') await vault.setPassphrase(pass);
     else if (b.dataset.vact === 'remove-pass') await vault.removePassphrase();
     else if (b.dataset.vact === 'lock') await vault.lock();
-    else if (b.dataset.vact === 'reset' && confirm('Permanently erase all saved keys?')) await vault.reset();
+    else if (b.dataset.vact === 'reset' && await ask('Permanently erase all saved keys?', { ok: 'Erase keys' })) await vault.reset();
   } catch (err) { vaultMsg = err.message; }
   armAutoLock(); renderConnectors(); renderStorageNote();
 }, true);
 function renderConnections() {
-  if (vault.locked) { $('conn-body').innerHTML = vaultBarHtml(); return; }
+  // Locked or undecryptable: nothing can be saved yet, so only the vault controls are offered.
+  if (vault.locked || vault.keyLost) { $('conn-body').innerHTML = vaultBarHtml(); return; }
   const inst = mgr.instances(), parts = [vaultBarHtml()];
   for (const [cat, label] of Object.entries(CATEGORIES)) {
     const items = inst.filter(i => i.driver.category === cat);
@@ -769,9 +775,16 @@ $('conn-body').addEventListener('change', (e) => {
 $('conn-body').addEventListener('click', async (e) => {
   if (e.target.closest('[data-enable]')) { e.stopPropagation(); return; }
   const b = e.target.closest('button[data-act]'); if (!b) return;
-  if (b.dataset.act === 'add-custom') { const n = prompt('Name for this API'); if (n?.trim()) openCards.add(mgr.addCustom(n.trim())); return; }
+  if (b.dataset.act === 'add-custom') { const n = await ask('Name for this API', { input: true, ok: 'Add' }); if (n?.trim()) openCards.add(mgr.addCustom(n.trim())); return; }
   const card = b.closest('details'), id = card.dataset.id;
-  if (b.dataset.act === 'remove') { if (confirm('Remove this connector and its saved key?')) { mgr.remove(id); testNotes.delete(id); } return; }
+  if (b.dataset.act === 'remove') { if (await ask('Remove this connector and its saved key?', { ok: 'Remove' })) { mgr.remove(id); testNotes.delete(id); } return; }
+  if (b.dataset.act === 'gsignin') {
+    const clientId = card.querySelector('[data-f="clientId"]').value.trim();
+    if (!clientId) { testNotes.set(id, { err: true, msg: 'Enter your OAuth Client ID first' }); renderConnections(); return; }
+    testNotes.set(id, { msg: 'Waiting for Google sign-in…' }); renderConnections();
+    try { mgr.save(id, { credentials: { accessToken: await googleToken(clientId, GOOGLE_ALL_SCOPES), clientId } }); mgr.setEnabled(id, true); }
+    catch (err) { testNotes.set(id, { err: true, msg: `Google sign-in failed: ${err.message}` }); renderConnections(); return; }
+  }
   if (b.dataset.act === 'save') {
     const credentials = {};
     card.querySelectorAll('input[data-f]').forEach(i => { if (i.value.trim() || !i.dataset.secret) credentials[i.dataset.f] = i.value; });
@@ -785,9 +798,13 @@ $('conn-body').addEventListener('click', async (e) => {
   catch (err) { testNotes.set(id, { err: true, msg: err.message }); }
   renderConnections();
 });
-const setPanel = (open) => { $('conn-panel').classList.toggle('translate-x-full', !open); $('conn-overlay').classList.toggle('hidden', !open); };
+const panel = $('conn-panel');
+const setPanel = (open) => { if (!open) panel.close(); else if (!panel.open) panel.showModal(); };
 $('open-conn').onclick = () => setPanel(true);
-$('close-conn').onclick = $('conn-overlay').onclick = () => setPanel(false);
+document.querySelectorAll('[data-open-conn]').forEach((b) => b.onclick = () => setPanel(true));
+$('close-conn').onclick = () => setPanel(false);
+// Close on a backdrop press, but not when a text selection drag merely ends there.
+panel.addEventListener('pointerdown', (e) => { if (e.target === panel) setPanel(false); });
 
 function renderPill() {
   const n = mgr.instances().filter(i => mgr.isConfigured(i.id) && i.entry.enabled).length;
@@ -803,19 +820,59 @@ function renderConnectors() { renderAi(); renderActions(); renderPill(); renderC
 mgr.onChange(renderConnectors);
 
 /* ---------- Wiring ---------- */
-$('clear').onclick = () => { state.history = []; state.pinnedId = null; renderAll(); };
+$('clear').onclick = async () => {
+  if (!state.history.length || !await ask('Clear this conversation? This cannot be undone.', { ok: 'Clear' })) return;
+  if (state.busy) state.abort?.abort();
+  state.history = []; state.pinnedId = null; renderAll();
+};
+
+/* ---------- Conversation persistence ---------- */
+let restored = false, saveTimer;
+function persist() {
+  if (!restored) return; // never overwrite the saved chat before it has been read
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => saveChat({
+    history: state.history.filter((m) => m.role !== 'pending').map(({ editing, draft, ...m }) => m),
+    pinnedId: state.pinnedId, nextId: state.nextId, ctxFiles
+  }).catch(() => {}), 400);
+}
+async function restoreChat() {
+  try {
+    const s = await loadChat();
+    if (Array.isArray(s?.history)) { Object.assign(state, { history: s.history, pinnedId: s.pinnedId ?? null, nextId: s.nextId || 1 }); ctxFiles.push(...(s.ctxFiles || [])); }
+  } catch { /* start empty */ }
+  restored = true;
+}
+
+/* ---------- Offline bar ---------- */
+let offlineFiles = [];
+async function renderOffline() {
+  const off = navigator.onLine === false;
+  $('offline-bar').classList.toggle('hidden', !off);
+  if (!off) return;
+  offlineFiles = await listDriveFiles().catch(() => []);
+  $('offline-list').innerHTML = offlineFiles.map((f, i) => `<button type="button" class="chip" data-of="${i}" title="Add to context files">📄 ${esc(f.name)}</button>`).join('')
+    || '<span class="text-amber-200/70">None saved yet. While online, run “Drive: save recent files for offline use” under Connected actions.</span>';
+}
+addEventListener('online', renderOffline); addEventListener('offline', renderOffline);
+$('offline-list').addEventListener('click', (e) => {
+  const f = offlineFiles[e.target.closest('[data-of]')?.dataset.of]; if (!f) return;
+  ctxFiles.push({ name: f.name, mime: 'text/plain', text: String(f.text || '').slice(0, MAX_CTX) }); renderCtx(); renderGauge();
+  $('ctx-area').open = true;
+});
 document.querySelectorAll('.quick').forEach((b) => b.onclick = () => { if (!state.busy) send(b.dataset.q); });
 $('tele-toggle').onclick = () => $('tele-body').classList.toggle('hidden');
 $('copy-json').onclick = (e) => { copyText($('raw-json').textContent); e.target.textContent = 'Copied!'; setTimeout(() => e.target.textContent = 'Copy JSON', 1200); };
 
 async function boot() {
-  await vault.init();
+  try { await vault.init(); } catch (err) { console.error(err); vaultMsg = `Key vault failed to start: ${err.message}`; }
   try { // pick up a key stored by prototype 05
     const legacy = localStorage.getItem(LEGACY_KEY) || sessionStorage.getItem(LEGACY_KEY);
     if (legacy && !vault.locked && !vault.get('gemini')) mgr.save('gemini', { credentials: { apiKey: legacy }, remember: !!localStorage.getItem(LEGACY_KEY) });
     localStorage.removeItem(LEGACY_KEY); sessionStorage.removeItem(LEGACY_KEY);
   } catch { /* storage blocked */ }
-  renderConnectors(); renderAll(); syncSend(); renderStorageNote(); armAutoLock();
+  await restoreChat();
+  renderConnectors(); renderCtx(); renderAll(); syncSend(); renderStorageNote(); armAutoLock(); renderOffline();
   if (vault.locked || vault.keyLost) setPanel(true);
 }
 boot();
