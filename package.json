@@ -2,5 +2,5 @@
   "name": "2dev-studio",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test tests/", "mcp": "node mcp/server.js" }
+  "scripts": { "test": "node --test \"tests/**/*.test.js\"", "mcp": "node mcp/server.js" }
 }
