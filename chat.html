@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>2Dev Studio</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<script>if(window.tailwind)tailwind.config={darkMode:'class',theme:{extend:{fontFamily:{sans:['Inter','system-ui','sans-serif'],mono:['JetBrains Mono','monospace']}}}};</script>
+<style>
+body{min-height:100dvh;padding:0 env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}
+#topbar{position:sticky;top:0;z-index:30;padding-top:env(safe-area-inset-top,0);background:#1e293b}
+#conn-panel{position:fixed;inset:0;margin:0 0 0 auto;width:min(32rem,100vw);max-width:100vw;height:100dvh;max-height:100dvh;padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) 0;border:0;border-left:1px solid #334155;background:#0f172a;color:#e2e8f0;flex-direction:column;box-shadow:0 25px 50px -12px rgba(0,0,0,.5)}
+#conn-panel[open]{display:flex;animation:conn-in .15s ease-out}
+#conn-panel::backdrop{background:rgba(0,0,0,.6)}
+@keyframes conn-in{from{transform:translateX(100%)}}
+::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-track{background:#0f172a}::-webkit-scrollbar-thumb{background:#334155;border-radius:9999px}
+.md-render h1,.md-render h2,.md-render h3{color:#38bdf8;font-weight:600;margin:.5rem 0 .25rem}
+.md-render p{margin:.35rem 0}.md-render p:first-child{margin-top:0}.md-render p:last-child{margin-bottom:0}
+.md-render ul{list-style:disc;padding-left:1.25rem;margin:.35rem 0}
+.md-render ol{list-style:decimal;padding-left:1.25rem;margin:.35rem 0}
+.md-render blockquote{border-left:3px solid #38bdf8;padding-left:.75rem;color:#94a3b8;margin:.4rem 0;font-style:italic}
+.md-render code{font-family:'JetBrains Mono',monospace;font-size:.78rem;background:rgba(15,23,42,.85);color:#7dd3fc;padding:.1rem .35rem;border-radius:.35rem;border:1px solid rgba(51,65,85,.7)}
+.md-render pre{background:#090d16;border:1px solid #1e293b;border-radius:.65rem;padding:.65rem .8rem;overflow-x:auto;margin:.5rem 0}
+.md-render pre code{background:transparent;border:none;padding:0;color:#6ee7b7;font-size:.75rem;line-height:1.5}
+.md-render img{max-width:100%;border-radius:.5rem;margin:.25rem 0}
+.md-render a{color:#38bdf8;text-decoration:underline}.md-render hr{border-color:#334155;margin:.5rem 0}.md-render li>ul,.md-render li>ol{margin:.1rem 0}
+.md-render table{display:block;overflow-x:auto;border-collapse:collapse;margin:.4rem 0;font-size:.8rem}.md-render th,.md-render td{border:1px solid #334155;padding:.25rem .5rem;text-align:left}.md-render th{background:#0f172a;font-weight:600}
+#editor{outline:none;overflow-y:auto}
+.diff-view{white-space:pre-wrap}.diff-view>div{padding:0 .35rem;border-radius:.25rem}.df-mark{display:inline-block;width:1.2em;font-weight:700;user-select:none}
+.df-add{background:#16a34a2e;color:#bbf7d0}.df-del{background:#dc26262e;color:#fecaca}.df-skip{color:#64748b;text-align:center}
+.diff-view ins{background:#16a34a80;color:#f0fdf4;text-decoration:none;border-radius:.2rem}.diff-view del{background:#dc262680;color:#fef2f2;border-radius:.2rem}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+#btn-attach:focus-visible,#ctx-pick:focus-visible,[data-rm]:focus-visible,[data-crm]:focus-visible{outline:2px solid #38bdf8;outline-offset:1px}
+#editor:empty:before{content:attr(data-placeholder);color:#64748b;pointer-events:none}
+#editor pre{background:#090d16;border:1px solid #1e293b;border-radius:.5rem;padding:.4rem .6rem;font-family:'JetBrains Mono',monospace;font-size:.78rem;color:#6ee7b7}
+#editor ul{list-style:disc;padding-left:1.25rem}#editor ol{list-style:decimal;padding-left:1.25rem}
+#editor img{max-height:120px;border-radius:.5rem;display:inline-block}
+.act{padding:.15rem .5rem;border-radius:.5rem;background:#0f172a;border:1px solid #334155;font:500 10px 'JetBrains Mono',monospace;color:#94a3b8}
+.act:hover{color:#e2e8f0;border-color:#475569}.act.on{color:#fbbf24;border-color:#f59e0b66;background:#f59e0b1f}
+.tb{width:1.9rem;height:1.9rem;border-radius:.5rem;font:600 12px 'JetBrains Mono',monospace;color:#cbd5e1}.tb:hover{background:#334155}
+@keyframes spin{to{transform:rotate(360deg)}}.spin{width:14px;height:14px;border:2px solid #334155;border-top-color:#38bdf8;border-radius:50%;animation:spin .8s linear infinite;display:inline-block}
+.code-view{background:#090d16;border:1px solid #1e293b;border-radius:.65rem;padding:.65rem .8rem;overflow:auto;max-height:28rem;font:12px/1.5 'JetBrains Mono',monospace;color:#cbd5e1;white-space:pre}
+.tk-c{color:#64748b;font-style:italic}.tk-s{color:#6ee7b7}.tk-n{color:#fbbf24}.tk-k{color:#c084fc}.tk-t{color:#38bdf8}.tk-a{color:#f9a8d4}
+body.doc-mode iframe{height:70dvh}
+</style>
+<link rel="manifest" href="./manifest.json" />
+<link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+<meta name="theme-color" content="#0f172a" />
+<style>
+.sw{appearance:none;width:2rem;height:1.1rem;border-radius:9999px;background:#334155;position:relative;cursor:pointer;transition:.15s;flex-shrink:0}
+.sw:checked{background:#10b981}.sw:before{content:'';position:absolute;top:2px;left:2px;width:calc(1.1rem - 4px);height:calc(1.1rem - 4px);border-radius:50%;background:#fff;transition:.15s}.sw:checked:before{left:calc(100% - 1.1rem + 2px)}
+.sw:disabled,.cap-off{opacity:.4;cursor:not-allowed}
+.chip{padding:.3rem .65rem;border-radius:.65rem;border:1px solid #334155;background:#0f172a;font-size:11px;color:#cbd5e1}
+.chip:hover:not(:disabled){border-color:#38bdf8;color:#e0f2fe}.chip:disabled{opacity:.35;cursor:not-allowed;text-decoration:line-through}
+.fld{width:100%;background:#0f172a;border:1px solid #334155;border-radius:.65rem;padding:.4rem .6rem;font:12px 'JetBrains Mono',monospace}.fld:focus{outline:none;border-color:#38bdf8}
+.gauge{height:8px;border-radius:9999px;background:#0f172a;border:1px solid #1e293b;display:flex;overflow:hidden}
+</style>
+</head>
+<body class="bg-[#0f172a] text-slate-200 font-sans antialiased flex flex-col">
+
+<div id="topbar" class="shrink-0">
+<header class="bg-[#1e293b] border-b border-slate-700/80 px-3 sm:px-5 py-3 flex items-center justify-between gap-2">
+  <div class="flex items-center gap-2.5 min-w-0">
+    <div class="w-8 h-8 rounded-lg bg-sky-500/15 border border-sky-500/35 flex items-center justify-center shrink-0"><span class="font-mono text-xs font-bold text-sky-400">2D</span></div>
+    <h1 class="text-xs sm:text-sm font-mono font-semibold text-slate-100 truncate">2Dev Studio</h1>
+  </div>
+  <button id="open-conn" type="button" title="Connections: add API keys and set permissions" aria-haspopup="dialog" class="px-3 py-1.5 rounded-full text-[11px] font-mono border flex items-center gap-1.5 shrink-0 bg-[#0f172a] border-slate-600 hover:border-sky-500"><span id="vault-dot" class="w-2 h-2 rounded-full bg-slate-500"></span><span id="vault-text">Connections</span></button>
+</header>
+
+<div id="strip" class="bg-[#0b1220] border-b border-slate-800 px-3 sm:px-5 py-2">
+  <div class="max-w-5xl mx-auto flex items-center gap-3 text-[10px] font-mono text-slate-400" title="Context sent with each request">
+    <span class="shrink-0">Words <b id="word-count" class="text-slate-200">0</b></span>
+    <div class="gauge flex-1 min-w-[4rem]"><div id="g-pin" class="bg-amber-400"></div><div id="g-turn" class="bg-sky-400"></div></div>
+    <b id="tok-total" class="text-slate-200 shrink-0">0 / 32,768</b>
+    <span class="hidden sm:inline shrink-0">📄 <b id="n-pin" class="text-amber-300">0</b></span><span class="hidden sm:inline shrink-0">Turns <b id="n-turn" class="text-sky-300">0</b></span><span id="n-free" class="hidden md:inline shrink-0"></span>
+    <select id="win" class="fld !w-auto !py-0.5 shrink-0"><option value="32768">32k</option><option value="131072">128k</option><option value="1048576">1M</option></select>
+  </div>
+</div>
+<div id="offline-bar" class="hidden bg-amber-500/15 border-b border-amber-500/40 px-3 sm:px-5 py-2 text-xs text-amber-200" role="alert">
+  <div class="max-w-5xl mx-auto space-y-1.5"><div class="font-semibold">⚠ You are offline. AI replies and Google calls are paused. Saved Google Drive files are still available:</div><div id="offline-list" class="flex flex-wrap gap-1.5"></div></div>
+</div>
+</div>
+<div id="mock-bar" class="hidden bg-violet-500/15 border-b border-violet-400/40 px-3 sm:px-5 py-2 text-xs text-violet-100" role="status">
+  <div class="max-w-5xl mx-auto flex flex-wrap items-center gap-2"><span><b>Mock data is on.</b> Connectors answer with sample data: saved keys are not used and connector requests never leave this device.</span><button id="mock-off" type="button" class="underline font-semibold">Turn off</button></div>
+</div>
+<main class="flex-1 w-full max-w-5xl mx-auto p-3 sm:p-5 space-y-4">
+  <div class="flex flex-col gap-4 min-w-0">
+    <div id="ai-none" class="hidden text-xs text-amber-300 bg-[#1e293b]/80 border border-amber-500/30 rounded-2xl p-3">No AI connector is active. Open <button type="button" data-open-conn class="font-bold underline">Connections</button>, add a key and leave “Chat completions” permitted. No key yet? <button type="button" id="mock-try" class="font-bold underline">Try it with mock data</button>.</div>
+
+    <details class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl px-4 py-3 space-y-2 shadow-lg">
+      <summary class="cursor-pointer list-none text-xs font-mono font-semibold uppercase tracking-wider">Connected actions <span class="normal-case text-slate-500 font-normal">· results attach as context · greyed = not permitted</span></summary>
+      <div id="actions" class="flex flex-wrap gap-1.5"></div>
+    </details>
+
+    <details id="ctx-area" class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl px-4 py-3 space-y-2 shadow-lg">
+      <summary class="cursor-pointer list-none text-xs font-mono font-semibold uppercase tracking-wider">Context files <span class="normal-case text-slate-500 font-normal">· sent with every message</span> <span id="ctx-count" class="normal-case text-slate-500 font-normal"></span></summary>
+      <div id="ctx-drop" class="border border-dashed border-slate-600 rounded-xl p-4 text-center text-xs text-slate-400">Drop files here or <button id="ctx-pick" type="button" class="underline text-sky-300" aria-label="Browse for context files">browse</button><br><span class="text-[10px] text-slate-500">Text, code, JSON, CSV, Markdown, HTML, SVG, Word (.docx), Excel (.xlsx, .xls), PDF and images (PNG, JPEG, GIF, WebP). Click a file's name to preview it. Sent with every message until removed.</span>
+        <input type="file" id="ctx-input" multiple class="hidden" aria-label="Add context files" /></div>
+      <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">Add from: <span id="ctx-sources" class="flex flex-wrap gap-1.5"></span><button type="button" id="ctx-url" class="chip" title="Download a file from a web address (https only)">Web address…</button></div>
+      <div id="ctx-browse" class="hidden bg-[#0f172a] border border-slate-700 rounded-xl p-2"></div>
+      <div id="ctx-list" role="list" aria-label="Context files" class="flex flex-wrap gap-2"></div>
+    </details>
+
+    <section class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl p-4 flex flex-col gap-3 shadow-lg">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/80 pb-2.5">
+        <h2 class="text-xs font-mono font-semibold uppercase tracking-wider">Chat</h2>
+        <div class="flex gap-2"><button id="new-doc" title="Switch to file editor mode: one document the AI revises instead of a string of replies" class="px-3 py-1.5 rounded-xl bg-[#0f172a] border border-amber-500/40 text-[11px] font-mono text-amber-300 hover:border-amber-400">📄 File editor mode</button><button id="clear" title="Clear this conversation" class="px-3 py-1.5 rounded-xl bg-[#0f172a] border border-slate-700 text-[11px] font-mono text-slate-400 hover:text-slate-200">Clear</button></div>
+      </div>
+      <div id="chat-log" class="min-h-[250px] max-h-[52dvh] overflow-y-auto space-y-3 p-2.5 rounded-xl bg-[#0f172a]/80 border border-slate-800 flex flex-col"></div>
+      <div id="doc-section" class="hidden flex flex-col gap-2">
+        <h2 class="text-xs font-mono font-semibold uppercase tracking-wider border-b border-slate-700/80 pb-2">File editor</h2>
+        <div id="doc-body" class="flex flex-col"></div>
+      </div>
+      <div id="sr-status" role="status" aria-live="polite" class="sr-only"></div>
+      <div id="composer" class="bg-[#0f172a] border border-slate-700 rounded-2xl focus-within:border-sky-500">
+        <div id="toolbar" class="hidden flex-wrap items-center gap-1 px-2 pt-2 border-b border-slate-800 pb-1.5">
+          <button type="button" class="tb" data-cmd="bold" title="Bold"><b>B</b></button>
+          <button type="button" class="tb" data-cmd="italic" title="Italic"><i>I</i></button>
+          <button type="button" class="tb" data-cmd="code" title="Code block">&lt;/&gt;</button>
+          <button type="button" class="tb" data-cmd="insertOrderedList" title="Ordered list">1.</button>
+          <button type="button" class="tb" data-cmd="insertUnorderedList" title="Bullet list">•</button>
+        </div>
+        <div id="attach-tray" class="hidden flex-wrap gap-2 px-3 pt-2"></div>
+        <div id="editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Message" data-placeholder="Message… (paste images, rich text)" class="px-3.5 py-2.5 text-sm text-slate-100 min-h-[44px] max-h-32"></div>
+        <div class="flex items-center gap-1.5 px-2 pb-2">
+          <button type="button" id="btn-attach" title="Attach files to this message only" aria-label="Attach files to this message only" class="tb text-base"><span aria-hidden="true">📎</span></button>
+          <input type="file" id="file-input" multiple class="hidden" aria-label="Attach files" />
+          <input type="file" id="bk-file" accept=".ldjson,.jsonl,.ndjson" class="hidden" aria-label="Choose a backup file" />
+          <button type="button" id="btn-format" title="Open rich text tools" class="tb">Aa</button>
+          <button type="button" id="btn-expand" title="Expand composer" class="tb">⤢</button>
+          <button type="button" id="btn-wizard" title="Choose model(s)" class="tb text-base">🪄</button>
+          <button type="button" id="btn-model" title="Current model: click to change" class="flex items-center gap-1.5 min-w-0 max-w-[11rem] px-2 h-[1.9rem] rounded-lg text-[11px] font-mono text-slate-300 hover:bg-slate-700 border border-slate-700"><span id="model-logo"></span><span id="model-name" class="truncate">No model</span></button>
+          <div class="flex-1"></div>
+          <button type="button" id="btn-mic" title="Dictate" class="tb text-base">🎤</button>
+          <button type="button" id="btn-send" title="Send" class="hidden w-9 h-9 rounded-full bg-sky-500 hover:bg-sky-400 text-slate-950 items-center justify-center font-bold"><span id="send-icon">➤</span></button>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-[11px] font-mono text-slate-400">Quick prompts:</span>
+        <button data-q="Say Hi" class="quick px-3 py-1.5 rounded-xl bg-sky-500/15 border border-sky-500/35 text-sky-200 text-xs">Say Hi</button>
+        <button data-q="Test Markdown" class="quick px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-200 text-xs">Test Markdown</button>
+        <button data-q="Summarise our conversation so far in five bullet points." class="quick px-3 py-1.5 rounded-xl bg-violet-500/15 border border-violet-500/35 text-violet-200 text-xs">Summarise chat</button>
+        <button data-q="Improve the document: tighten the wording and fix errors. Return the complete revised text only." class="quick px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/35 text-amber-200 text-xs">Improve document</button>
+      </div>
+    </section>
+
+    <section class="bg-[#1e293b]/80 border border-slate-700/80 rounded-2xl overflow-hidden shadow-lg">
+      <button id="tele-toggle" class="w-full px-4 py-3 flex justify-between text-left text-xs font-mono font-semibold uppercase tracking-wider">
+        <span>Telemetry &amp; Raw Payload</span><span id="tele-tag" class="text-slate-400 normal-case">Awaiting request</span>
+      </button>
+      <div id="tele-body" class="hidden p-4 border-t border-slate-700/80 bg-[#090d16] space-y-3">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 font-mono text-xs">
+          <div class="bg-[#0f172a] border border-slate-800 rounded-xl p-2.5"><span class="block text-[10px] text-slate-400">HTTP</span><b id="st-http">--</b></div>
+          <div class="bg-[#0f172a] border border-slate-800 rounded-xl p-2.5"><span class="block text-[10px] text-slate-400">LATENCY</span><b id="st-lat" class="text-sky-300">-- ms</b></div>
+          <div class="bg-[#0f172a] border border-slate-800 rounded-xl p-2.5"><span class="block text-[10px] text-slate-400">PAYLOAD</span><b id="st-pay" class="text-amber-300">-- KB</b></div>
+          <div class="bg-[#0f172a] border border-slate-800 rounded-xl p-2.5"><span class="block text-[10px] text-slate-400">TOKENS IN/OUT</span><b id="st-tok" class="text-emerald-300">-- / --</b></div>
+        </div>
+        <div class="flex justify-end"><button id="copy-json" class="act">Copy JSON</button></div>
+        <pre id="raw-json" class="font-mono text-[11px] text-emerald-300 bg-[#05080f] border border-slate-800 rounded-xl p-3 max-h-60 overflow-auto">// Raw JSON appears here</pre>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    <p class="text-[10px] text-slate-500 px-1">Earlier experiments: <a class="underline" href="./prototype/one.html">01</a> <a class="underline" href="./prototype/two.html">02</a> <a class="underline" href="./prototype/three.html">03</a> <a class="underline" href="./prototype/four.html">04</a> <a class="underline" href="./prototype/five.html">05</a> · <a class="underline" href="./index.html">Lineage Harness</a></p>
+  </footer>
+</main>
+
+<!-- Connections -->
+<dialog id="conn-panel" aria-labelledby="conn-title">
+  <div class="px-4 py-3 border-b border-slate-700 flex items-center justify-between bg-[#1e293b]">
+    <div><h2 id="conn-title" class="text-sm font-mono font-semibold">Connections &amp; permissions</h2><p class="text-[10px] text-slate-400">Keys stay on this device. Switch a connector or a single permission off and its features are greyed out and never call the API.</p></div>
+    <button id="close-conn" type="button" class="tb text-lg shrink-0" title="Close" aria-label="Close">×</button>
+  </div>
+  <div id="conn-body" class="flex-1 overflow-y-auto p-3 space-y-4"></div>
+  <div id="storage-note" class="px-4 py-2 border-t border-slate-800 text-[10px] text-slate-500"></div>
+</dialog>
+
+<dialog id="model-dlg" class="bg-[#1e293b] text-slate-200 rounded-2xl border border-slate-600 p-0 w-[min(52rem,96vw)] max-h-[90dvh]">
+  <div class="flex flex-col max-h-[90dvh]">
+    <div class="px-4 py-3 border-b border-slate-700 flex items-center justify-between"><div><h2 class="text-sm font-mono font-semibold">🪄 Choose model(s)</h2><p class="text-[10px] text-slate-400">Tick one model, or several to send the same prompt to each and compare answers side by side. Prices are indicative USD per 1M tokens.</p></div><button id="model-close" class="tb text-lg" title="Close">×</button></div>
+    <div class="px-4 pt-3"><input id="model-filter" class="fld" placeholder="Filter models…" /></div>
+    <div id="model-body" class="flex-1 overflow-y-auto p-4 space-y-4"></div>
+    <div class="px-4 py-3 border-t border-slate-700 space-y-2">
+      <div class="grid grid-cols-2 gap-2">
+        <label class="text-[10px] font-mono text-slate-400">Temperature (blank = model default)<input id="set-temp" type="number" step="0.1" min="0" max="2" class="fld mt-1" placeholder="default" /></label>
+        <label class="text-[10px] font-mono text-slate-400">Max output tokens (blank = default)<input id="set-max" type="number" step="256" min="1" class="fld mt-1" placeholder="default" /></label>
+      </div>
+      <div id="model-summary" class="text-[11px] font-mono text-slate-300"></div>
+      <div class="flex justify-end"><button id="model-done" class="px-4 py-1.5 rounded-lg bg-sky-500 text-slate-950 text-xs font-semibold">Done</button></div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="pv-dlg" aria-labelledby="pv-title" class="bg-[#1e293b] text-slate-200 rounded-2xl border border-slate-600 p-0 w-[min(56rem,96vw)] max-h-[90dvh]">
+  <div class="flex items-center gap-2 px-4 py-2 border-b border-slate-700"><h2 id="pv-title" class="text-sm font-mono font-semibold truncate"></h2><span id="pv-kind" class="text-[10px] font-mono text-slate-400 shrink-0"></span><button id="pv-close" type="button" class="tb text-lg ml-auto shrink-0" title="Close" aria-label="Close preview">×</button></div>
+  <div id="pv-body" class="p-3 overflow-auto max-h-[78dvh]"></div>
+</dialog>
+<dialog id="mk-dlg" aria-labelledby="mk-title" class="bg-[#1e293b] text-slate-200 rounded-2xl border border-slate-600 p-0 w-[min(60rem,96vw)] max-h-[94dvh]">
+  <div class="flex items-center gap-2 px-4 py-2 border-b border-slate-700"><h2 id="mk-title" class="text-sm font-mono font-semibold">Mark up image</h2><span id="mk-status" role="status" class="text-[10px] font-mono text-slate-400 truncate"></span><button id="mk-cancel" type="button" class="tb text-lg ml-auto shrink-0" title="Close without saving" aria-label="Close without saving">×</button></div>
+  <div id="mk-tools" role="toolbar" aria-label="Mark-up tools" class="flex flex-wrap items-center gap-1 px-3 py-2 border-b border-slate-800"></div>
+  <div class="p-3 overflow-auto max-h-[66dvh] text-center"><canvas id="mk-canvas" tabindex="0" role="img" class="max-w-full max-h-[62dvh] rounded-lg border border-slate-700 touch-none cursor-crosshair bg-white"></canvas></div>
+  <div class="flex flex-wrap items-center gap-2 px-4 py-2 border-t border-slate-700"><span class="text-[10px] text-slate-400">Drag to draw. Keyboard: arrow keys move the crosshair, Enter starts and finishes a shape, Ctrl+Z undoes.</span><button id="mk-save" type="button" class="ml-auto px-4 py-1.5 rounded-lg bg-sky-500 text-slate-950 text-xs font-semibold">Save mark-up</button></div>
+</dialog>
+<dialog id="ask-dlg" class="bg-[#1e293b] text-slate-200 rounded-2xl border border-slate-600 p-0 w-[min(26rem,92vw)]">
+  <form method="dialog" class="p-4 space-y-3">
+    <p id="ask-msg" class="text-sm"></p>
+    <input id="ask-input" class="fld" autocomplete="off" aria-labelledby="ask-msg" />
+    <div class="flex justify-end gap-2"><button type="button" id="ask-cancel" class="act !text-xs">Cancel</button><button id="ask-ok" value="ok" class="px-4 py-1.5 rounded-lg bg-sky-500 text-slate-950 text-xs font-semibold">OK</button></div>
+  </form>
+</dialog>
+
+<script type="module" src="./js/studio.js?v=19"></script>
+</body>
+</html>

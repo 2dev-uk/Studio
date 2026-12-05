@@ -90,11 +90,11 @@ Chips under **Connected actions** run a permitted read capability and attach the
 
 - ✅ A strip at the top shows word count and a context barometer (pinned + turns vs the chosen 32k/128k/1M window, estimated at ~4 chars/token). Oldest turns drop from requests first; the latest turn and the pinned box always stay.
 - ✅ The old separate Canvas is merged into the chat as the pinned box (versions, edit, restore). Edits you make while the model is replying are kept as a version, never overwritten.
-- 🚧 Cloud-backed canvas storage (Drive/OneDrive with real ETag/If-Match) lives in `legacy.html` only.
+- 🚧 Cloud-backed canvas storage (Drive/OneDrive with real ETag/If-Match) lives in `index.html` only.
 
 ## 6. Legacy Studio & prototypes
 
-- `legacy.html`: previous Lineage Studio (local/Drive/OneDrive/simulator storage, `2DevEnvelope v1`, task driver). ✅ unchanged, tests pass.
+- `index.html`: Lineage Studio (root app; the chat composer moved to `chat.html`) (local/Drive/OneDrive/simulator storage, `2DevEnvelope v1`, task driver). ✅ unchanged, tests pass.
 - Prototypes: [one](https://2dev-uk.github.io/Studio/prototype/one.html) · [two](https://2dev-uk.github.io/Studio/prototype/two.html) · [three](https://2dev-uk.github.io/Studio/prototype/three.html) · [four](https://2dev-uk.github.io/Studio/prototype/four.html) · [five](https://2dev-uk.github.io/Studio/prototype/five.html)
 
 ## 7. Development
