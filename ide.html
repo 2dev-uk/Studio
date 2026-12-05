@@ -1,0 +1,1687 @@
+```html
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visual Studio Code - Web Clone</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Fira Code -->
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <!-- Lucide Icons for crisp VS Code-like vector iconography -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- PrismJS for lightweight syntax highlighting fallback -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" rel="stylesheet" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-javascript.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-css.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-markdown.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['Fira Code', 'monospace'],
+                    },
+                    colors: {
+                        vscode: {
+                            bg: 'var(--vscode-bg)',
+                            sidebar: 'var(--vscode-sidebar)',
+                            activity: 'var(--vscode-activity)',
+                            titlebar: 'var(--vscode-titlebar)',
+                            tabActive: 'var(--vscode-tab-active)',
+                            tabInactive: 'var(--vscode-tab-inactive)',
+                            border: 'var(--vscode-border)',
+                            statusbar: 'var(--vscode-statusbar)',
+                            hover: 'var(--vscode-hover)',
+                            accent: 'var(--vscode-accent)',
+                            text: 'var(--vscode-text)',
+                            textMuted: 'var(--vscode-text-muted)',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Theme Variables - Default Dark+ */
+        :root {
+            --vscode-bg: #1e1e1e;
+            --vscode-sidebar: #252526;
+            --vscode-activity: #333333;
+            --vscode-titlebar: #323233;
+            --vscode-tab-active: #1e1e1e;
+            --vscode-tab-inactive: #2d2d2d;
+            --vscode-border: #3c3c3c;
+            --vscode-statusbar: #007acc;
+            --vscode-hover: #2a2d2e;
+            --vscode-accent: #007acc;
+            --vscode-text: #cccccc;
+            --vscode-text-muted: #858585;
+        }
+
+        /* Monokai / Warm Dark Theme Option */
+        .theme-monokai {
+            --vscode-bg: #272822;
+            --vscode-sidebar: #1e1f1c;
+            --vscode-activity: #171814;
+            --vscode-titlebar: #1e1f1c;
+            --vscode-tab-active: #272822;
+            --vscode-tab-inactive: #34352f;
+            --vscode-border: #49483e;
+            --vscode-statusbar: #75715e;
+            --vscode-hover: #3e3d32;
+            --vscode-accent: #a6e22e;
+            --vscode-text: #f8f8f2;
+            --vscode-text-muted: #75715e;
+        }
+
+        /* GitHub Dark Dimmed Option */
+        .theme-github {
+            --vscode-bg: #0d1117;
+            --vscode-sidebar: #010409;
+            --vscode-activity: #010409;
+            --vscode-titlebar: #010409;
+            --vscode-tab-active: #0d1117;
+            --vscode-tab-inactive: #161b22;
+            --vscode-border: #30363d;
+            --vscode-statusbar: #1f6feb;
+            --vscode-hover: #161b22;
+            --vscode-accent: #58a6ff;
+            --vscode-text: #c9d1d9;
+            --vscode-text-muted: #8b949e;
+        }
+
+        /* Custom Scrollbars matching VS Code */
+        ::-webkit-scrollbar {
+            width: 10px;
+            height: 10px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(121, 121, 121, 0.35);
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(100, 100, 100, 0.6);
+        }
+
+        /* Fallback Editor Overlay Alignment */
+        .fallback-editor-wrap {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            font-family: 'Fira Code', monospace;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+        .fallback-textarea, .fallback-pre {
+            position: absolute;
+            top: 0;
+            left: 48px;
+            right: 0;
+            bottom: 0;
+            margin: 0;
+            padding: 12px 16px;
+            border: 0;
+            font-family: inherit;
+            font-size: inherit;
+            line-height: inherit;
+            tab-size: 2;
+            white-space: pre;
+            overflow: auto;
+        }
+        .fallback-textarea {
+            color: transparent;
+            background: transparent;
+            caret-color: #ffffff;
+            resize: none;
+            outline: none;
+            z-index: 2;
+        }
+        .fallback-pre {
+            z-index: 1;
+            pointer-events: none;
+            background: transparent !important;
+        }
+        .fallback-gutter {
+            position: absolute;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            width: 48px;
+            padding: 12px 8px 12px 0;
+            text-align: right;
+            color: var(--vscode-text-muted);
+            user-select: none;
+            overflow: hidden;
+            border-right: 1px solid var(--vscode-border);
+        }
+
+        /* Resize Handles */
+        .resizer-x {
+            width: 4px;
+            cursor: col-resize;
+            transition: background-color 0.15s;
+            z-index: 20;
+        }
+        .resizer-x:hover, .resizer-x.active {
+            background-color: var(--vscode-accent);
+        }
+        .resizer-y {
+            height: 4px;
+            cursor: row-resize;
+            transition: background-color 0.15s;
+            z-index: 20;
+        }
+        .resizer-y:hover, .resizer-y.active {
+            background-color: var(--vscode-accent);
+        }
+
+        /* Prevent text selection during resize */
+        .resizing {
+            user-select: none !important;
+        }
+    </style>
+</head>
+<body class="bg-vscode-bg text-vscode-text h-screen w-screen overflow-hidden flex flex-col font-sans select-none">
+
+    <!-- Top Titlebar -->
+    <header class="h-8 bg-vscode-titlebar border-b border-vscode-border flex items-center justify-between px-3 text-xs shrink-0">
+        <div class="flex items-center space-x-2">
+            <!-- VS Code Blue Ribbon SVG -->
+            <svg class="w-4 h-4 text-[#007acc]" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M23.15 2.587L18.21.21a1.494 1.494 0 0 0-1.705.29l-9.46 8.63-4.12-3.128a.999.999 0 0 0-1.276.057L.327 7.261A1 1 0 0 0 .326 8.74L3.899 12 .326 15.26a1 1 0 0 0 .001 1.479L1.65 17.94a.999.999 0 0 0 1.276.057l4.12-3.128 9.46 8.63a1.492 1.492 0 0 0 1.704.29l4.942-2.377A1.5 1.5 0 0 0 24 20.06V3.939a1.5 1.5 0 0 0-.85-1.352zm-5.146 14.861L10.826 12l7.178-5.448v10.896z"/>
+            </svg>
+            <div class="hidden sm:flex items-center space-x-1 text-vscode-text">
+                <button onclick="openCommandPalette()" class="px-2 py-0.5 rounded hover:bg-vscode-hover">File</button>
+                <button onclick="openCommandPalette()" class="px-2 py-0.5 rounded hover:bg-vscode-hover">Edit</button>
+                <button onclick="toggleSidebar()" class="px-2 py-0.5 rounded hover:bg-vscode-hover">View</button>
+                <button onclick="runProject()" class="px-2 py-0.5 rounded hover:bg-vscode-hover">Run</button>
+                <button onclick="toggleBottomPanel()" class="px-2 py-0.5 rounded hover:bg-vscode-hover">Terminal</button>
+            </div>
+        </div>
+
+        <!-- Center Search / Command Palette Trigger -->
+        <button onclick="openCommandPalette()" class="flex items-center justify-center space-x-2 bg-vscode-bg/70 hover:bg-vscode-bg border border-vscode-border rounded-md px-3 sm:px-12 py-0.5 text-vscode-textMuted hover:text-vscode-text transition max-w-md w-1/2 sm:w-auto truncate">
+            <i data-lucide="search" class="w-3.5 h-3.5 shrink-0"></i>
+            <span id="titlebar-filename" class="truncate">vscode-workspace — index.html</span>
+            <span class="hidden md:inline text-[10px] bg-vscode-titlebar px-1.5 py-0.2 rounded border border-vscode-border ml-2">F1</span>
+        </button>
+
+        <!-- Right Layout Toggles -->
+        <div class="flex items-center space-x-1.5">
+            <button onclick="toggleSidebar()" title="Toggle Primary Side Bar (Ctrl+B)" class="p-1 rounded hover:bg-vscode-hover text-vscode-textMuted hover:text-vscode-text">
+                <i data-lucide="panel-left" class="w-4 h-4"></i>
+            </button>
+            <button onclick="toggleBottomPanel()" title="Toggle Panel (Ctrl+`)" class="p-1 rounded hover:bg-vscode-hover text-vscode-textMuted hover:text-vscode-text">
+                <i data-lucide="panel-bottom" class="w-4 h-4"></i>
+            </button>
+            <button onclick="runProject()" title="Run & Live Preview" class="flex items-center space-x-1 bg-emerald-600/90 hover:bg-emerald-500 text-white px-2 py-0.5 rounded text-[11px] font-medium transition ml-1">
+                <i data-lucide="play" class="w-3 h-3 fill-current"></i>
+                <span class="hidden sm:inline">Run</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Workbench Area -->
+    <div class="flex-1 flex overflow-hidden relative">
+
+        <!-- 1. Far Left Activity Bar -->
+        <aside class="w-12 bg-vscode-activity border-r border-vscode-border flex flex-col justify-between items-center py-2 shrink-0 z-10">
+            <div class="flex flex-col space-y-2 w-full items-center">
+                <button data-view="explorer" onclick="switchActivityView('explorer')" title="Explorer (Ctrl+Shift+E)" class="activity-btn relative w-full h-11 flex items-center justify-center text-white border-l-2 border-white">
+                    <i data-lucide="files" class="w-5 h-5"></i>
+                </button>
+                <button data-view="search" onclick="switchActivityView('search')" title="Search (Ctrl+Shift+F)" class="activity-btn relative w-full h-11 flex items-center justify-center text-vscode-textMuted hover:text-white border-l-2 border-transparent">
+                    <i data-lucide="search" class="w-5 h-5"></i>
+                </button>
+                <button data-view="git" onclick="switchActivityView('git')" title="Source Control (Ctrl+Shift+G)" class="activity-btn relative w-full h-11 flex items-center justify-center text-vscode-textMuted hover:text-white border-l-2 border-transparent">
+                    <i data-lucide="git-branch" class="w-5 h-5"></i>
+                    <span id="git-badge" class="hidden absolute top-2 right-2 bg-vscode-accent text-white text-[9px] font-bold px-1 rounded-full">1</span>
+                </button>
+                <button data-view="debug" onclick="switchActivityView('debug')" title="Run and Debug (Ctrl+Shift+D)" class="activity-btn relative w-full h-11 flex items-center justify-center text-vscode-textMuted hover:text-white border-l-2 border-transparent">
+                    <i data-lucide="play-circle" class="w-5 h-5"></i>
+                </button>
+                <button data-view="extensions" onclick="switchActivityView('extensions')" title="Extensions (Ctrl+Shift+X)" class="activity-btn relative w-full h-11 flex items-center justify-center text-vscode-textMuted hover:text-white border-l-2 border-transparent">
+                    <i data-lucide="blocks" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="flex flex-col space-y-2 w-full items-center">
+                <button onclick="openCommandPalette()" title="Accounts" class="w-full h-10 flex items-center justify-center text-vscode-textMuted hover:text-white">
+                    <i data-lucide="user-circle" class="w-5 h-5"></i>
+                </button>
+                <button data-view="settings" onclick="switchActivityView('settings')" title="Manage / Settings" class="activity-btn relative w-full h-10 flex items-center justify-center text-vscode-textMuted hover:text-white border-l-2 border-transparent">
+                    <i data-lucide="settings" class="w-5 h-5"></i>
+                </button>
+            </div>
+        </aside>
+
+        <!-- 2. Resizable & Collapsible Primary Sidebar -->
+        <aside id="sidebar" class="w-60 bg-vscode-sidebar flex flex-col shrink-0 overflow-hidden" style="min-width: 170px; max-width: 480px;">
+            <!-- Explorer View -->
+            <div id="view-explorer" class="sidebar-view flex-1 flex flex-col h-full">
+                <div class="h-9 px-4 flex items-center justify-between text-[11px] font-semibold tracking-wider uppercase text-vscode-textMuted">
+                    <span>Explorer</span>
+                    <div class="flex items-center space-x-1">
+                        <button onclick="promptCreateNode('file')" title="New File..." class="p-1 rounded hover:bg-vscode-hover hover:text-white">
+                            <i data-lucide="file-plus" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button onclick="promptCreateNode('folder')" title="New Folder..." class="p-1 rounded hover:bg-vscode-hover hover:text-white">
+                            <i data-lucide="folder-plus" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button onclick="collapseAllFolders()" title="Collapse Folders in Explorer" class="p-1 rounded hover:bg-vscode-hover hover:text-white">
+                            <i data-lucide="chevrons-down-up" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Workspace Accordion Header -->
+                <div class="px-2 py-1 flex items-center justify-between text-xs font-bold text-vscode-text bg-vscode-hover/40 cursor-pointer">
+                    <div class="flex items-center space-x-1">
+                        <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                        <span>VSCODE-WORKSPACE</span>
+                    </div>
+                </div>
+
+                <!-- Inline Creation Input (Hidden by default) -->
+                <div id="new-node-box" class="hidden px-3 py-1.5 bg-vscode-hover border-y border-vscode-accent/50">
+                    <div class="flex items-center space-x-1.5">
+                        <i id="new-node-icon" data-lucide="file" class="w-3.5 h-3.5 text-vscode-accent shrink-0"></i>
+                        <input id="new-node-input" type="text" placeholder="filename.js" class="w-full bg-vscode-bg text-vscode-text text-xs px-1.5 py-0.5 border border-vscode-accent rounded outline-none">
+                    </div>
+                    <p class="text-[10px] text-vscode-textMuted mt-1">Press Enter to create, Esc to cancel</p>
+                </div>
+
+                <!-- File Tree Container -->
+                <div id="file-tree" class="flex-1 overflow-y-auto py-1 text-sm"></div>
+            </div>
+
+            <!-- Search View -->
+            <div id="view-search" class="sidebar-view hidden flex-1 flex flex-col h-full p-3">
+                <div class="text-[11px] font-semibold tracking-wider uppercase text-vscode-textMuted mb-2">Search Across Files</div>
+                <div class="relative mb-3">
+                    <input id="global-search-input" type="text" placeholder="Search in workspace..." oninput="performGlobalSearch(this.value)" class="w-full bg-vscode-bg border border-vscode-border focus:border-vscode-accent rounded px-2.5 py-1 text-xs text-vscode-text outline-none">
+                </div>
+                <div id="global-search-results" class="flex-1 overflow-y-auto space-y-2 text-xs">
+                    <p class="text-vscode-textMuted text-center mt-6">Type to search across all project files.</p>
+                </div>
+            </div>
+
+            <!-- Source Control View -->
+            <div id="view-git" class="sidebar-view hidden flex-1 flex flex-col h-full p-3">
+                <div class="text-[11px] font-semibold tracking-wider uppercase text-vscode-textMuted mb-2">Source Control</div>
+                <input id="git-commit-msg" type="text" placeholder="Message (Ctrl+Enter to commit)" class="w-full bg-vscode-bg border border-vscode-border focus:border-vscode-accent rounded px-2.5 py-1 text-xs text-vscode-text outline-none mb-2">
+                <button onclick="commitChanges()" class="w-full bg-vscode-accent hover:opacity-90 text-white text-xs font-medium py-1.5 rounded flex items-center justify-center space-x-1 mb-4">
+                    <i data-lucide="check" class="w-3.5 h-3.5"></i>
+                    <span>Commit All</span>
+                </button>
+                <div class="text-[11px] font-semibold uppercase text-vscode-textMuted mb-1.5">Changes</div>
+                <div id="git-changes-list" class="flex-1 overflow-y-auto space-y-1 text-xs"></div>
+            </div>
+
+            <!-- Run & Debug View -->
+            <div id="view-debug" class="sidebar-view hidden flex-1 flex flex-col h-full p-3">
+                <div class="text-[11px] font-semibold tracking-wider uppercase text-vscode-textMuted mb-3">Run and Debug</div>
+                <button onclick="runProject()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium py-2 rounded flex items-center justify-center space-x-1.5 mb-2">
+                    <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
+                    <span>Launch Live Preview</span>
+                </button>
+                <button onclick="runActiveJsInConsole()" class="w-full bg-vscode-hover hover:bg-vscode-border text-vscode-text text-xs font-medium py-2 rounded flex items-center justify-center space-x-1.5 border border-vscode-border">
+                    <i data-lucide="terminal" class="w-3.5 h-3.5"></i>
+                    <span>Execute Active JS in Console</span>
+                </button>
+                <div class="mt-4 p-2.5 rounded bg-vscode-bg/60 border border-vscode-border text-xs text-vscode-textMuted space-y-1.5">
+                    <p class="font-medium text-vscode-text">Quick Tips:</p>
+                    <p>• Live Preview automatically bundles <code class="text-amber-400">index.html</code>, <code class="text-sky-400">styles.css</code>, and <code class="text-yellow-300">app.js</code>.</p>
+                    <p>• Use <code class="text-emerald-400">console.log()</code> to stream logs to the Output tab.</p>
+                </div>
+            </div>
+
+            <!-- Extensions View -->
+            <div id="view-extensions" class="sidebar-view hidden flex-1 flex flex-col h-full p-3">
+                <div class="text-[11px] font-semibold tracking-wider uppercase text-vscode-textMuted mb-2">Extensions</div>
+                <div class="space-y-2.5 overflow-y-auto text-xs">
+                    <div class="p-2 rounded bg-vscode-bg border border-vscode-border flex items-start space-x-2.5">
+                        <div class="p-1.5 rounded bg-sky-500/20 text-sky-400 shrink-0"><i data-lucide="sparkles" class="w-4 h-4"></i></div>
+                        <div>
+                            <div class="font-semibold text-vscode-text">Prettier - Code Formatter</div>
+                            <div class="text-vscode-textMuted text-[11px]">Opinionated code formatter</div>
+                            <span class="inline-block mt-1 text-[10px] bg-emerald-500/20 text-emerald-400 px-1.5 py-0.2 rounded">Installed</span>
+                        </div>
+                    </div>
+                    <div class="p-2 rounded bg-vscode-bg border border-vscode-border flex items-start space-x-2.5">
+                        <div class="p-1.5 rounded bg-purple-500/20 text-purple-400 shrink-0"><i data-lucide="globe" class="w-4 h-4"></i></div>
+                        <div>
+                            <div class="font-semibold text-vscode-text">Live Server Preview</div>
+                            <div class="text-vscode-textMuted text-[11px]">Instant HTML/CSS/JS sandbox</div>
+                            <span class="inline-block mt-1 text-[10px] bg-emerald-500/20 text-emerald-400 px-1.5 py-0.2 rounded">Installed</span>
+                        </div>
+                    </div>
+                    <div class="p-2 rounded bg-vscode-bg border border-vscode-border flex items-start space-x-2.5">
+                        <div class="p-1.5 rounded bg-amber-500/20 text-amber-400 shrink-0"><i data-lucide="palette" class="w-4 h-4"></i></div>
+                        <div>
+                            <div class="font-semibold text-vscode-text">Theme Switcher Pro</div>
+                            <div class="text-vscode-textMuted text-[11px]">Dark+, Monokai & GitHub Dark</div>
+                            <span class="inline-block mt-1 text-[10px] bg-emerald-500/20 text-emerald-400 px-1.5 py-0.2 rounded">Installed</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Settings View -->
+            <div id="view-settings" class="sidebar-view hidden flex-1 flex flex-col h-full p-3">
+                <div class="text-[11px] font-semibold tracking-wider uppercase text-vscode-textMuted mb-3">Workbench Settings</div>
+                <div class="space-y-4 text-xs">
+                    <div>
+                        <label class="block text-vscode-text font-medium mb-1">Color Theme</label>
+                        <select id="theme-selector" onchange="setTheme(this.value)" class="w-full bg-vscode-bg border border-vscode-border rounded px-2 py-1.5 text-vscode-text outline-none">
+                            <option value="dark-plus">Dark+ (Default Dark)</option>
+                            <option value="monokai">Monokai Classic</option>
+                            <option value="github-dark">GitHub Dark Dimmed</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-vscode-text font-medium mb-1">Editor Font Size (px)</label>
+                        <input type="number" id="fontsize-selector" value="14" min="11" max="24" onchange="setEditorFontSize(this.value)" class="w-full bg-vscode-bg border border-vscode-border rounded px-2 py-1.5 text-vscode-text outline-none">
+                    </div>
+                    <div class="flex items-center justify-between pt-2 border-t border-vscode-border">
+                        <span>Word Wrap</span>
+                        <input type="checkbox" id="wordwrap-toggle" onchange="toggleWordWrap(this.checked)" class="accent-vscode-accent">
+                    </div>
+                    <div class="pt-2 border-t border-vscode-border">
+                        <button onclick="resetWorkspace()" class="w-full bg-rose-600/20 hover:bg-rose-600/30 text-rose-400 border border-rose-500/40 py-1.5 rounded text-xs font-medium transition">
+                            Reset Default Workspace
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Vertical Sidebar Resizer -->
+        <div id="sidebar-resizer" class="resizer-x bg-vscode-border"></div>
+
+        <!-- 3. Main Editor + Bottom Panel Column -->
+        <main class="flex-1 flex flex-col min-w-0 bg-vscode-bg overflow-hidden">
+
+            <!-- Editor Tab Bar -->
+            <div class="h-9 bg-vscode-sidebar border-b border-vscode-border flex items-center justify-between shrink-0">
+                <div id="tabs-container" class="flex items-center h-full overflow-x-auto no-scrollbar"></div>
+                <div class="flex items-center px-2 space-x-1 shrink-0">
+                    <button onclick="formatActiveDocument()" title="Format Document (Prettier)" class="p-1 rounded hover:bg-vscode-hover text-vscode-textMuted hover:text-vscode-text">
+                        <i data-lucide="wand-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                    <button onclick="runProject()" title="Open Live Preview" class="p-1 rounded hover:bg-vscode-hover text-vscode-textMuted hover:text-vscode-text">
+                        <i data-lucide="columns-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Breadcrumbs Bar -->
+            <div id="breadcrumbs" class="h-6 px-4 bg-vscode-bg border-b border-vscode-border/50 flex items-center space-x-1.5 text-xs text-vscode-textMuted shrink-0">
+                <span>vscode-workspace</span>
+                <i data-lucide="chevron-right" class="w-3 h-3"></i>
+                <span id="breadcrumb-file" class="text-vscode-text">index.html</span>
+            </div>
+
+            <!-- Code Editor Host -->
+            <div id="editor-container" class="flex-1 relative overflow-hidden">
+                <!-- Empty State when all tabs closed -->
+                <div id="empty-editor-state" class="hidden absolute inset-0 flex flex-col items-center justify-center text-vscode-textMuted select-none">
+                    <svg class="w-20 h-20 opacity-10 mb-4" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M23.15 2.587L18.21.21a1.494 1.494 0 0 0-1.705.29l-9.46 8.63-4.12-3.128a.999.999 0 0 0-1.276.057L.327 7.261A1 1 0 0 0 .326 8.74L3.899 12 .326 15.26a1 1 0 0 0 .001 1.479L1.65 17.94a.999.999 0 0 0 1.276.057l4.12-3.128 9.46 8.63a1.492 1.492 0 0 0 1.704.29l4.942-2.377A1.5 1.5 0 0 0 24 20.06V3.939a1.5 1.5 0 0 0-.85-1.352zm-5.146 14.861L10.826 12l7.178-5.448v10.896z"/>
+                    </svg>
+                    <div class="text-xs space-y-2 text-center">
+                        <p>Show All Commands <kbd class="bg-vscode-sidebar px-1.5 py-0.5 rounded border border-vscode-border text-vscode-text">F1</kbd></p>
+                        <p>Toggle Terminal <kbd class="bg-vscode-sidebar px-1.5 py-0.5 rounded border border-vscode-border text-vscode-text">Ctrl + `</kbd></p>
+                        <p>Save File <kbd class="bg-vscode-sidebar px-1.5 py-0.5 rounded border border-vscode-border text-vscode-text">Ctrl + S</kbd></p>
+                    </div>
+                </div>
+
+                <!-- Monaco Mount Node -->
+                <div id="monaco-mount" class="w-full h-full"></div>
+
+                <!-- Fallback Prism + Textarea Editor (Activated if Monaco CDN is blocked/offline) -->
+                <div id="fallback-mount" class="hidden fallback-editor-wrap bg-vscode-bg">
+                    <div id="fallback-gutter" class="fallback-gutter">1</div>
+                    <pre id="fallback-pre" class="fallback-pre"><code id="fallback-code" class="language-html"></code></pre>
+                    <textarea id="fallback-textarea" class="fallback-textarea" spellcheck="false"></textarea>
+                </div>
+            </div>
+
+            <!-- Horizontal Panel Resizer -->
+            <div id="panel-resizer" class="resizer-y bg-vscode-border"></div>
+
+            <!-- 4. Integrated Bottom Terminal / Output / Live Preview Panel -->
+            <section id="bottom-panel" class="h-64 bg-vscode-bg flex flex-col shrink-0 overflow-hidden" style="min-height: 110px; max-height: 75vh;">
+                <!-- Panel Header Tabs -->
+                <div class="h-9 px-4 border-b border-vscode-border flex items-center justify-between shrink-0 bg-vscode-sidebar/40">
+                    <div class="flex items-center space-x-5 text-[11px] font-medium uppercase tracking-wide h-full">
+                        <button data-panel="preview" onclick="switchBottomTab('preview')" class="panel-tab h-full border-b-2 border-vscode-accent text-white flex items-center space-x-1.5">
+                            <i data-lucide="globe" class="w-3.5 h-3.5 text-sky-400"></i>
+                            <span>Live Preview</span>
+                        </button>
+                        <button data-panel="terminal" onclick="switchBottomTab('terminal')" class="panel-tab h-full border-b-2 border-transparent text-vscode-textMuted hover:text-vscode-text flex items-center space-x-1.5">
+                            <i data-lucide="terminal" class="w-3.5 h-3.5"></i>
+                            <span>JS Console</span>
+                        </button>
+                        <button data-panel="output" onclick="switchBottomTab('output')" class="panel-tab h-full border-b-2 border-transparent text-vscode-textMuted hover:text-vscode-text flex items-center space-x-1.5">
+                            <span>Output</span>
+                            <span id="console-badge" class="hidden bg-vscode-accent text-white text-[9px] px-1.5 rounded-full">0</span>
+                        </button>
+                    </div>
+
+                    <div class="flex items-center space-x-2">
+                        <button onclick="runProject()" title="Refresh Live Preview" class="p-1 rounded hover:bg-vscode-hover text-vscode-textMuted hover:text-white">
+                            <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button onclick="clearConsole()" title="Clear Console & Output" class="p-1 rounded hover:bg-vscode-hover text-vscode-textMuted hover:text-white">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button onclick="toggleBottomPanel()" title="Close Panel" class="p-1 rounded hover:bg-vscode-hover text-vscode-textMuted hover:text-white">
+                            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Panel Body: Live Preview Iframe -->
+                <div id="panel-preview" class="panel-content flex-1 bg-white relative overflow-hidden">
+                    <iframe id="live-preview-frame" sandbox="allow-scripts allow-modals" class="w-full h-full border-0"></iframe>
+                </div>
+
+                <!-- Panel Body: Interactive JS Sandbox Terminal -->
+                <div id="panel-terminal" class="panel-content hidden flex-1 flex flex-col p-3 font-mono text-xs overflow-hidden select-text">
+                    <div id="terminal-history" class="flex-1 overflow-y-auto space-y-1.5 pb-2">
+                        <div class="text-vscode-textMuted">VS Code Interactive JavaScript REPL v1.0.0</div>
+                        <div class="text-vscode-textMuted">Type any JavaScript expression below and press <span class="text-emerald-400">Enter</span> to evaluate.</div>
+                    </div>
+                    <div class="flex items-center space-x-2 pt-1.5 border-t border-vscode-border/60">
+                        <span class="text-emerald-400 font-bold">❯</span>
+                        <input id="terminal-input" type="text" placeholder="e.g. 2 + 2 or greet('Developer')" class="flex-1 bg-transparent text-vscode-text outline-none font-mono text-xs">
+                    </div>
+                </div>
+
+                <!-- Panel Body: Output / Captured Console Logs -->
+                <div id="panel-output" class="panel-content hidden flex-1 p-3 font-mono text-xs overflow-y-auto space-y-1 select-text">
+                    <div class="text-vscode-textMuted">[Info] Live Preview runtime ready. Console logs from your app appear here.</div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- 6. Bottom Status Bar -->
+    <footer class="h-6 bg-vscode-statusbar text-white px-2.5 flex items-center justify-between text-[11px] shrink-0 select-none">
+        <div class="flex items-center space-x-3">
+            <button onclick="switchActivityView('git')" class="flex items-center space-x-1 hover:bg-white/15 px-1.5 py-0.5 rounded">
+                <i data-lucide="git-branch" class="w-3 h-3"></i>
+                <span id="status-branch">main*</span>
+            </button>
+            <button onclick="toggleBottomPanel()" class="flex items-center space-x-1.5 hover:bg-white/15 px-1.5 py-0.5 rounded">
+                <span class="flex items-center space-x-0.5"><i data-lucide="x-circle" class="w-3 h-3"></i><span>0</span></span>
+                <span class="flex items-center space-x-0.5"><i data-lucide="alert-triangle" class="w-3 h-3"></i><span>0</span></span>
+            </button>
+        </div>
+
+        <div class="flex items-center space-x-3">
+            <span id="status-cursor" class="hidden sm:inline hover:bg-white/15 px-1.5 py-0.5 rounded cursor-pointer">Ln 1, Col 1</span>
+            <span class="hidden md:inline hover:bg-white/15 px-1.5 py-0.5 rounded">Spaces: 2</span>
+            <span class="hidden md:inline hover:bg-white/15 px-1.5 py-0.5 rounded">UTF-8</span>
+            <span id="status-lang" class="hover:bg-white/15 px-1.5 py-0.5 rounded uppercase">HTML</span>
+            <button onclick="runProject()" class="flex items-center space-x-1 bg-white/20 hover:bg-white/30 px-2 py-0.5 rounded font-medium">
+                <i data-lucide="play" class="w-2.5 h-2.5 fill-current"></i>
+                <span>Run / Preview</span>
+            </button>
+        </div>
+    </footer>
+
+    <!-- 5. Command Palette Modal (F1 or Ctrl+Shift+P) -->
+    <div id="command-palette-overlay" onclick="if(event.target === this) closeCommandPalette()" class="hidden fixed inset-0 bg-black/40 z-50 flex justify-center pt-12 px-4">
+        <div class="w-full max-w-xl bg-vscode-sidebar border border-vscode-border rounded-lg shadow-2xl overflow-hidden flex flex-col max-h-96 self-start">
+            <div class="p-2 border-b border-vscode-border flex items-center space-x-2">
+                <span class="text-vscode-accent font-mono text-xs font-bold pl-1">&gt;</span>
+                <input id="command-palette-input" type="text" placeholder="Type a command or search..." oninput="filterCommands(this.value)" class="w-full bg-vscode-bg text-vscode-text text-xs px-2.5 py-1.5 rounded border border-vscode-accent outline-none">
+            </div>
+            <div id="command-palette-list" class="overflow-y-auto divide-y divide-vscode-border/30 text-xs"></div>
+        </div>
+    </div>
+
+    <!-- Custom Toast / Notification Banner (Replaces alert) -->
+    <div id="vscode-toast" class="hidden fixed bottom-9 right-4 bg-vscode-sidebar border border-vscode-border shadow-xl rounded px-3.5 py-2.5 text-xs text-vscode-text flex items-center space-x-2.5 z-50 transition-all">
+        <i data-lucide="info" class="w-4 h-4 text-vscode-accent shrink-0"></i>
+        <span id="vscode-toast-msg">Notification</span>
+    </div>
+
+    <!-- Monaco Editor Loader via CDNJS -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/loader.min.js"></script>
+
+    <script>
+        /* ==========================================================================
+           1. INITIAL WORKSPACE STATE & VIRTUAL FILE SYSTEM
+           ========================================================================== */
+        const DEFAULT_FILES = [
+            {
+                id: 'f-index',
+                name: 'index.html',
+                folder: '',
+                language: 'html',
+                dirty: false,
+                content: `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Interactive Counter App</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="card">
+    <div class="badge">LIVE SANDBOX</div>
+    <h1>Hello, VS Code Web!</h1>
+    <p>Edit HTML, CSS, or JS and click <strong>Run</strong> to see instant updates.</p>
+    <div class="counter-box">
+      <button id="dec-btn">−</button>
+      <span id="count-val">0</span>
+      <button id="inc-btn">+</button>
+    </div>
+  </div>
+  <script src="app.js"><\/script>
+</body>
+</html>`
+            },
+            {
+                id: 'f-styles',
+                name: 'styles.css',
+                folder: '',
+                language: 'css',
+                dirty: false,
+                content: `* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: 'Inter', system-ui, sans-serif;
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+  color: #f8fafc;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.card {
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 16px;
+  padding: 2rem;
+  max-width: 380px;
+  text-align: center;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+}
+
+.badge {
+  display: inline-block;
+  background: rgba(56, 189, 248, 0.15);
+  color: #38bdf8;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 4px 10px;
+  border-radius: 999px;
+  margin-bottom: 1rem;
+}
+
+h1 {
+  font-size: 1.5rem;
+  margin-bottom: 0.5rem;
+}
+
+p {
+  color: #94a3b8;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  margin-bottom: 1.5rem;
+}
+
+.counter-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+}
+
+button {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  border: none;
+  background: #007acc;
+  color: white;
+  font-size: 1.25rem;
+  font-weight: bold;
+  cursor: pointer;
+  transition: transform 0.1s, background 0.2s;
+}
+
+button:hover {
+  background: #0284c7;
+  transform: translateY(-1px);
+}
+
+#count-val {
+  font-size: 2rem;
+  font-weight: 700;
+  min-width: 48px;
+}`
+            },
+            {
+                id: 'f-app',
+                name: 'app.js',
+                folder: '',
+                language: 'javascript',
+                dirty: false,
+                content: `// Interactive logic executed inside the Live Preview sandbox
+let count = 0;
+
+const countEl = document.getElementById('count-val');
+const incBtn = document.getElementById('inc-btn');
+const decBtn = document.getElementById('dec-btn');
+
+function updateCounter(delta) {
+  count += delta;
+  if (countEl) countEl.textContent = count;
+  console.log('Counter updated to:', count);
+}
+
+if (incBtn && decBtn) {
+  incBtn.addEventListener('click', () => updateCounter(1));
+  decBtn.addEventListener('click', () => updateCounter(-1));
+}
+
+console.log('app.js initialized successfully!');`
+            },
+            {
+                id: 'f-utils',
+                name: 'helpers.js',
+                folder: 'src',
+                language: 'javascript',
+                dirty: false,
+                content: `// Utility module inside src/ folder
+export function greet(name = 'World') {
+  return \`Welcome to VS Code Web Clone, \${name}!\`;
+}
+
+export function calculateSum(arr) {
+  return arr.reduce((acc, n) => acc + n, 0);
+}`
+            },
+            {
+                id: 'f-readme',
+                name: 'README.md',
+                folder: '',
+                language: 'markdown',
+                dirty: false,
+                content: `# VS Code Web Clone
+
+Welcome to a browser-based **Visual Studio Code** clone built with HTML, Tailwind CSS, and JavaScript.
+
+## Features
+- **Explorer**: Create files, create folders, switch tabs, and delete files.
+- **Monaco Editor**: Full syntax highlighting, line numbers, and multi-tab state.
+- **Live Preview & JS Console**: Test HTML/CSS/JS live or evaluate expressions in the REPL.
+- **Command Palette**: Press \`F1\` or \`Ctrl+Shift+P\` for quick commands.`
+            }
+        ];
+
+        // Application State
+        let state = {
+            files: JSON.parse(localStorage.getItem('vscode_clone_files')) || structuredClone(DEFAULT_FILES),
+            folders: JSON.parse(localStorage.getItem('vscode_clone_folders')) || ['src'],
+            expandedFolders: { 'src': true },
+            openTabs: ['f-index', 'f-styles', 'f-app'],
+            activeFileId: 'f-index',
+            activeActivityView: 'explorer',
+            sidebarVisible: true,
+            bottomPanelVisible: true,
+            activeBottomTab: 'preview',
+            theme: 'dark-plus',
+            fontSize: 14,
+            wordWrap: false,
+            monacoInstance: null,
+            useFallbackEditor: false,
+            pendingNodeType: null // 'file' or 'folder'
+        };
+
+        /* ==========================================================================
+           2. EDITOR INITIALIZATION (MONACO WITH PRISM FALLBACK)
+           ========================================================================== */
+        function initEditor() {
+            const fallbackTextarea = document.getElementById('fallback-textarea');
+
+            // Setup Fallback Listeners immediately in case Monaco fails or takes time
+            fallbackTextarea.addEventListener('input', () => {
+                handleEditorContentChange(fallbackTextarea.value);
+                syncFallbackEditor();
+            });
+            fallbackTextarea.addEventListener('scroll', () => {
+                document.getElementById('fallback-pre').scrollTop = fallbackTextarea.scrollTop;
+                document.getElementById('fallback-pre').scrollLeft = fallbackTextarea.scrollLeft;
+                document.getElementById('fallback-gutter').scrollTop = fallbackTextarea.scrollTop;
+            });
+            fallbackTextarea.addEventListener('keyup', updateFallbackCursor);
+            fallbackTextarea.addEventListener('click', updateFallbackCursor);
+
+            // Attempt loading Monaco Editor via RequireJS
+            if (typeof require !== 'undefined') {
+                require.config({
+                    paths: { vs: 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs' }
+                });
+
+                // Timeout safety fallback if CDN is slow/blocked
+                const fallbackTimer = setTimeout(() => {
+                    if (!state.monacoInstance) activateFallbackEditor();
+                }, 4000);
+
+                require(['vs/editor/editor.main'], function () {
+                    clearTimeout(fallbackTimer);
+                    const activeFile = getActiveFile();
+                    state.monacoInstance = monaco.editor.create(document.getElementById('monaco-mount'), {
+                        value: activeFile ? activeFile.content : '',
+                        language: activeFile ? activeFile.language : 'html',
+                        theme: 'vs-dark',
+                        fontSize: state.fontSize,
+                        fontFamily: "'Fira Code', monospace",
+                        automaticLayout: true,
+                        minimap: { enabled: window.innerWidth > 768 },
+                        scrollBeyondLastLine: false,
+                        tabSize: 2,
+                        padding: { top: 12 }
+                    });
+
+                    // Listen for content changes
+                    state.monacoInstance.onDidChangeModelContent(() => {
+                        if (state.isSwitchingFile) return;
+                        handleEditorContentChange(state.monacoInstance.getValue());
+                    });
+
+                    // Listen for cursor position updates
+                    state.monacoInstance.onDidChangeCursorPosition((e) => {
+                        document.getElementById('status-cursor').textContent =
+                            `Ln ${e.position.lineNumber}, Col ${e.position.column}`;
+                    });
+
+                    loadFileIntoEditor(activeFile);
+                }, function () {
+                    clearTimeout(fallbackTimer);
+                    activateFallbackEditor();
+                });
+            } else {
+                activateFallbackEditor();
+            }
+        }
+
+        function activateFallbackEditor() {
+            state.useFallbackEditor = true;
+            document.getElementById('monaco-mount').classList.add('hidden');
+            document.getElementById('fallback-mount').classList.remove('hidden');
+            loadFileIntoEditor(getActiveFile());
+        }
+
+        function syncFallbackEditor() {
+            const textarea = document.getElementById('fallback-textarea');
+            const codeEl = document.getElementById('fallback-code');
+            const gutterEl = document.getElementById('fallback-gutter');
+            const file = getActiveFile();
+
+            const lang = file ? file.language : 'javascript';
+            codeEl.className = `language-${lang}`;
+            codeEl.textContent = textarea.value + (textarea.value.endsWith('\n') ? ' ' : '');
+
+            if (window.Prism) {
+                Prism.highlightElement(codeEl);
+            }
+
+            const lines = textarea.value.split('\n').length;
+            gutterEl.innerHTML = Array.from({ length: lines }, (_, i) => `<div>${i + 1}</div>`).join('');
+        }
+
+        function updateFallbackCursor() {
+            const textarea = document.getElementById('fallback-textarea');
+            const textBefore = textarea.value.substring(0, textarea.selectionStart);
+            const lines = textBefore.split('\n');
+            const ln = lines.length;
+            const col = lines[lines.length - 1].length + 1;
+            document.getElementById('status-cursor').textContent = `Ln ${ln}, Col ${col}`;
+        }
+
+        /* ==========================================================================
+           3. FILE SYSTEM, TABS & EXPLORER RENDERING
+           ========================================================================== */
+        function getActiveFile() {
+            return state.files.find(f => f.id === state.activeFileId) || null;
+        }
+
+        function detectLanguage(filename) {
+            const ext = filename.split('.').pop().toLowerCase();
+            const map = {
+                html: 'html',
+                htm: 'html',
+                css: 'css',
+                js: 'javascript',
+                jsx: 'javascript',
+                ts: 'typescript',
+                json: 'json',
+                md: 'markdown'
+            };
+            return map[ext] || 'plaintext';
+        }
+
+        function getFileIcon(filename) {
+            const ext = filename.split('.').pop().toLowerCase();
+            if (ext === 'html') return `<i data-lucide="file-code-2" class="w-3.5 h-3.5 text-orange-400 shrink-0"></i>`;
+            if (ext === 'css') return `<i data-lucide="hash" class="w-3.5 h-3.5 text-sky-400 shrink-0"></i>`;
+            if (ext === 'js' || ext === 'ts') return `<i data-lucide="file-json" class="w-3.5 h-3.5 text-yellow-400 shrink-0"></i>`;
+            if (ext === 'md') return `<i data-lucide="book-open" class="w-3.5 h-3.5 text-blue-300 shrink-0"></i>`;
+            return `<i data-lucide="file-text" class="w-3.5 h-3.5 text-vscode-textMuted shrink-0"></i>`;
+        }
+
+        function renderFileTree() {
+            const container = document.getElementById('file-tree');
+            let html = '';
+
+            // Render Folders first
+            state.folders.sort().forEach(folder => {
+                const isExpanded = !!state.expandedFolders[folder];
+                const folderFiles = state.files.filter(f => f.folder === folder);
+
+                html += `
+                    <div class="group flex items-center justify-between px-3 py-1 hover:bg-vscode-hover cursor-pointer text-vscode-text" onclick="toggleFolder('${folder}')">
+                        <div class="flex items-center space-x-1.5 truncate">
+                            <i data-lucide="${isExpanded ? 'chevron-down' : 'chevron-right'}" class="w-3.5 h-3.5 text-vscode-textMuted shrink-0"></i>
+                            <i data-lucide="${isExpanded ? 'folder-open' : 'folder'}" class="w-3.5 h-3.5 text-amber-400 shrink-0"></i>
+                            <span class="truncate text-xs">${folder}</span>
+                        </div>
+                        <button onclick="event.stopPropagation(); promptCreateNode('file', '${folder}')" title="New File in ${folder}" class="opacity-0 group-hover:opacity-100 p-0.5 hover:text-white">
+                            <i data-lucide="file-plus" class="w-3 h-3"></i>
+                        </button>
+                    </div>
+                `;
+
+                if (isExpanded) {
+                    folderFiles.forEach(file => {
+                        html += renderFileRow(file, true);
+                    });
+                }
+            });
+
+            // Render Root Files
+            state.files.filter(f => !f.folder).forEach(file => {
+                html += renderFileRow(file, false);
+            });
+
+            container.innerHTML = html;
+            lucide.createIcons();
+            updateGitBadge();
+        }
+
+        function renderFileRow(file, indented) {
+            const isActive = file.id === state.activeFileId;
+            return `
+                <div onclick="openFile('${file.id}')" class="group flex items-center justify-between ${indented ? 'pl-7 pr-3' : 'px-4'} py-1 cursor-pointer text-xs ${isActive ? 'bg-vscode-accent/25 text-white font-medium' : 'text-vscode-text hover:bg-vscode-hover'}">
+                    <div class="flex items-center space-x-1.5 truncate">
+                        ${getFileIcon(file.name)}
+                        <span class="truncate">${file.name}</span>
+                        ${file.dirty ? '<span class="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" title="Unsaved changes"></span>' : ''}
+                    </div>
+                    <button onclick="event.stopPropagation(); deleteFile('${file.id}')" title="Delete File" class="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-rose-500/20 hover:text-rose-400">
+                        <i data-lucide="trash-2" class="w-3 h-3"></i>
+                    </button>
+                </div>
+            `;
+        }
+
+        function toggleFolder(folderName) {
+            state.expandedFolders[folderName] = !state.expandedFolders[folderName];
+            renderFileTree();
+        }
+
+        function collapseAllFolders() {
+            state.expandedFolders = {};
+            renderFileTree();
+        }
+
+        function renderTabs() {
+            const container = document.getElementById('tabs-container');
+            if (state.openTabs.length === 0) {
+                container.innerHTML = '';
+                document.getElementById('empty-editor-state').classList.remove('hidden');
+                document.getElementById('monaco-mount').classList.add('hidden');
+                document.getElementById('fallback-mount').classList.add('hidden');
+                document.getElementById('breadcrumbs').classList.add('hidden');
+                return;
+            }
+
+            document.getElementById('empty-editor-state').classList.add('hidden');
+            document.getElementById('breadcrumbs').classList.remove('hidden');
+            if (state.useFallbackEditor) {
+                document.getElementById('fallback-mount').classList.remove('hidden');
+            } else {
+                document.getElementById('monaco-mount').classList.remove('hidden');
+            }
+
+            container.innerHTML = state.openTabs.map(tabId => {
+                const file = state.files.find(f => f.id === tabId);
+                if (!file) return '';
+                const isActive = file.id === state.activeFileId;
+                return `
+                    <div onclick="openFile('${file.id}')" class="group h-full flex items-center space-x-2 px-3 border-r border-vscode-border cursor-pointer text-xs shrink-0 ${isActive ? 'bg-vscode-tabActive text-white border-t-2 border-t-vscode-accent' : 'bg-vscode-tabInactive text-vscode-textMuted hover:bg-vscode-hover'}">
+                        ${getFileIcon(file.name)}
+                        <span>${file.name}</span>
+                        <button onclick="event.stopPropagation(); closeTab('${file.id}')" class="ml-1 p-0.5 rounded hover:bg-vscode-hover flex items-center justify-center">
+                            ${file.dirty
+                                ? `<span class="w-2 h-2 rounded-full bg-white group-hover:hidden"></span><i data-lucide="x" class="w-3 h-3 hidden group-hover:block"></i>`
+                                : `<i data-lucide="x" class="w-3 h-3 opacity-60 group-hover:opacity-100"></i>`
+                            }
+                        </button>
+                    </div>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        function openFile(fileId) {
+            const file = state.files.find(f => f.id === fileId);
+            if (!file) return;
+
+            if (!state.openTabs.includes(fileId)) {
+                state.openTabs.push(fileId);
+            }
+            state.activeFileId = fileId;
+
+            if (file.folder) {
+                state.expandedFolders[file.folder] = true;
+            }
+
+            loadFileIntoEditor(file);
+            renderTabs();
+            renderFileTree();
+            updateStatusAndBreadcrumbs(file);
+        }
+
+        function closeTab(fileId) {
+            const idx = state.openTabs.indexOf(fileId);
+            if (idx === -1) return;
+
+            state.openTabs.splice(idx, 1);
+            if (state.activeFileId === fileId) {
+                const nextTab = state.openTabs[idx] || state.openTabs[idx - 1] || null;
+                state.activeFileId = nextTab;
+                if (nextTab) {
+                    loadFileIntoEditor(getActiveFile());
+                }
+            }
+            renderTabs();
+            renderFileTree();
+            updateStatusAndBreadcrumbs(getActiveFile());
+        }
+
+        function loadFileIntoEditor(file) {
+            if (!file) return;
+            state.isSwitchingFile = true;
+
+            if (state.monacoInstance && !state.useFallbackEditor) {
+                const model = state.monacoInstance.getModel();
+                monaco.editor.setModelLanguage(model, file.language);
+                state.monacoInstance.setValue(file.content);
+            } else {
+                const textarea = document.getElementById('fallback-textarea');
+                textarea.value = file.content;
+                syncFallbackEditor();
+            }
+
+            state.isSwitchingFile = false;
+            updateStatusAndBreadcrumbs(file);
+        }
+
+        function handleEditorContentChange(newContent) {
+            const file = getActiveFile();
+            if (!file) return;
+            file.content = newContent;
+            if (!file.dirty) {
+                file.dirty = true;
+                renderTabs();
+                renderFileTree();
+            }
+            saveWorkspaceToStorage();
+        }
+
+        function saveActiveFile() {
+            const file = getActiveFile();
+            if (!file) return;
+            file.dirty = false;
+            saveWorkspaceToStorage();
+            renderTabs();
+            renderFileTree();
+            showToast(`Saved ${file.name}`);
+        }
+
+        function updateStatusAndBreadcrumbs(file) {
+            if (!file) {
+                document.getElementById('titlebar-filename').textContent = 'vscode-workspace';
+                document.getElementById('status-lang').textContent = 'PLAIN TEXT';
+                return;
+            }
+            const pathDisplay = file.folder ? `${file.folder} › ${file.name}` : file.name;
+            document.getElementById('breadcrumb-file').textContent = pathDisplay;
+            document.getElementById('titlebar-filename').textContent = `vscode-workspace — ${file.name}`;
+            document.getElementById('status-lang').textContent = file.language.toUpperCase();
+        }
+
+        /* ==========================================================================
+           4. CREATE & DELETE FILES / FOLDERS
+           ========================================================================== */
+        let targetFolderForNewNode = '';
+
+        function promptCreateNode(type, folder = '') {
+            if (!state.sidebarVisible) toggleSidebar();
+            switchActivityView('explorer');
+
+            state.pendingNodeType = type;
+            targetFolderForNewNode = folder;
+
+            const box = document.getElementById('new-node-box');
+            const input = document.getElementById('new-node-input');
+            const icon = document.getElementById('new-node-icon');
+
+            box.classList.remove('hidden');
+            input.value = '';
+            input.placeholder = type === 'folder' ? 'folder-name' : (folder ? `${folder}/newfile.js` : 'newfile.js');
+            icon.setAttribute('data-lucide', type === 'folder' ? 'folder' : 'file');
+            lucide.createIcons();
+            input.focus();
+        }
+
+        document.getElementById('new-node-input').addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                document.getElementById('new-node-box').classList.add('hidden');
+                state.pendingNodeType = null;
+            } else if (e.key === 'Enter') {
+                const rawName = e.target.value.trim();
+                if (!rawName) return;
+
+                if (state.pendingNodeType === 'folder') {
+                    const cleanFolder = rawName.replace(/[^a-zA-Z0-9_-]/g, '');
+                    if (cleanFolder && !state.folders.includes(cleanFolder)) {
+                        state.folders.push(cleanFolder);
+                        state.expandedFolders[cleanFolder] = true;
+                        showToast(`Created folder "${cleanFolder}"`);
+                    }
+                } else {
+                    let folder = targetFolderForNewNode;
+                    let fileName = rawName;
+                    if (rawName.includes('/')) {
+                        const parts = rawName.split('/');
+                        folder = parts[0].trim();
+                        fileName = parts[1].trim();
+                        if (folder && !state.folders.includes(folder)) {
+                            state.folders.push(folder);
+                            state.expandedFolders[folder] = true;
+                        }
+                    }
+
+                    const newFile = {
+                        id: 'f-' + Date.now(),
+                        name: fileName,
+                        folder: folder,
+                        language: detectLanguage(fileName),
+                        dirty: false,
+                        content: `// ${fileName}\n`
+                    };
+                    state.files.push(newFile);
+                    openFile(newFile.id);
+                    showToast(`Created ${fileName}`);
+                }
+
+                saveWorkspaceToStorage();
+                renderFileTree();
+                document.getElementById('new-node-box').classList.add('hidden');
+                state.pendingNodeType = null;
+            }
+        });
+
+        function deleteFile(fileId) {
+            const idx = state.files.findIndex(f => f.id === fileId);
+            if (idx === -1) return;
+            const removed = state.files[idx];
+            state.files.splice(idx, 1);
+            closeTab(fileId);
+            saveWorkspaceToStorage();
+            renderFileTree();
+            showToast(`Deleted ${removed.name}`);
+        }
+
+        /* ==========================================================================
+           5. LIVE PREVIEW SANDBOX & INTERACTIVE JS CONSOLE
+           ========================================================================== */
+        function runProject() {
+            if (!state.bottomPanelVisible) toggleBottomPanel();
+            switchBottomTab('preview');
+
+            const htmlFile = state.files.find(f => f.name.toLowerCase() === 'index.html');
+            const cssFiles = state.files.filter(f => f.name.endsWith('.css'));
+            const jsFiles = state.files.filter(f => f.name.endsWith('.js') && f.folder === '');
+
+            const combinedCss = cssFiles.map(f => f.content).join('\n');
+            const combinedJs = jsFiles.map(f => f.content).join('\n');
+
+            // Console interceptor script injected into iframe
+            const consoleBridge = `
+                <script>
+                    (function() {
+                        const send = (type, args) => {
+                            window.parent.postMessage({
+                                source: 'vscode-preview',
+                                type,
+                                payload: args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')
+                            }, '*');
+                        };
+                        const origLog = console.log;
+                        const origWarn = console.warn;
+                        const origErr = console.error;
+                        console.log = (...args) => { send('log', args); origLog.apply(console, args); };
+                        console.warn = (...args) => { send('warn', args); origWarn.apply(console, args); };
+                        console.error = (...args) => { send('error', args); origErr.apply(console, args); };
+                        window.onerror = (msg, url, line) => {
+                            send('error', [msg + ' (Line ' + line + ')']);
+                        };
+                    })();
+                <\/script>
+            `;
+
+            let finalHtml = htmlFile ? htmlFile.content : '<h3>No index.html found in root workspace.</h3>';
+
+            // Strip external local stylesheet/script tags so inline bundle takes over cleanly
+            finalHtml = finalHtml
+                .replace(/<link[^>]*href=["']styles\.css["'][^>]*>/gi, '')
+                .replace(/<script[^>]*src=["']app\.js["'][^>]*><\/script>/gi, '');
+
+            // Inject console bridge, styles, and scripts
+            if (finalHtml.includes('</head>')) {
+                finalHtml = finalHtml.replace('</head>', `${consoleBridge}<style>${combinedCss}</style></head>`);
+            } else {
+                finalHtml = `${consoleBridge}<style>${combinedCss}</style>${finalHtml}`;
+            }
+
+            if (finalHtml.includes('</body>')) {
+                finalHtml = finalHtml.replace('</body>', `<script>${combinedJs}<\/script></body>`);
+            } else {
+                finalHtml += `<script>${combinedJs}<\/script>`;
+            }
+
+            const iframe = document.getElementById('live-preview-frame');
+            iframe.srcdoc = finalHtml;
+            appendOutputLog('info', 'Live Preview rebuilt and executed.');
+        }
+
+        // Receive console messages from Live Preview iframe
+        window.addEventListener('message', (event) => {
+            if (event.data && event.data.source === 'vscode-preview') {
+                appendOutputLog(event.data.type, event.data.payload);
+            }
+        });
+
+        let outputLogCount = 0;
+        function appendOutputLog(type, text) {
+            const outputEl = document.getElementById('panel-output');
+            const badge = document.getElementById('console-badge');
+            const time = new Date().toLocaleTimeString([], { hour12: false });
+
+            const colors = {
+                log: 'text-vscode-text',
+                info: 'text-sky-400',
+                warn: 'text-amber-400',
+                error: 'text-rose-400'
+            };
+
+            const row = document.createElement('div');
+            row.className = `${colors[type] || 'text-vscode-text'} border-b border-vscode-border/20 pb-0.5`;
+            row.textContent = `[${time}] [${type.toUpperCase()}] ${text}`;
+            outputEl.appendChild(row);
+            outputEl.scrollTop = outputEl.scrollHeight;
+
+            if (state.activeBottomTab !== 'output') {
+                outputLogCount++;
+                badge.textContent = outputLogCount;
+                badge.classList.remove('hidden');
+            }
+        }
+
+        function runActiveJsInConsole() {
+            if (!state.bottomPanelVisible) toggleBottomPanel();
+            switchBottomTab('terminal');
+            const file = getActiveFile();
+            if (!file || file.language !== 'javascript') {
+                appendTerminalLine('error', 'Active tab is not a JavaScript file.');
+                return;
+            }
+            evaluateJsSnippet(file.content, `Running ${file.name}...`);
+        }
+
+        // Interactive REPL Input Handler
+        document.getElementById('terminal-input').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                const code = e.target.value.trim();
+                if (!code) return;
+                e.target.value = '';
+                evaluateJsSnippet(code, code);
+            }
+        });
+
+        function evaluateJsSnippet(code, displayLabel) {
+            appendTerminalLine('input', displayLabel);
+            try {
+                // Capture console.log inside REPL execution
+                const logs = [];
+                const sandboxConsole = {
+                    log: (...args) => logs.push(args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')),
+                    warn: (...args) => logs.push('[Warn] ' + args.join(' ')),
+                    error: (...args) => logs.push('[Error] ' + args.join(' '))
+                };
+                const fn = new Function('console', `"use strict"; return (${code});`);
+                let result;
+                try {
+                    result = fn(sandboxConsole);
+                } catch {
+                    // Fallback for multi-statement blocks
+                    const blockFn = new Function('console', `"use strict"; ${code}`);
+                    result = blockFn(sandboxConsole);
+                }
+
+                logs.forEach(l => appendTerminalLine('output', l));
+                if (result !== undefined) {
+                    appendTerminalLine('result', typeof result === 'object' ? JSON.stringify(result, null, 2) : String(result));
+                }
+            } catch (err) {
+                appendTerminalLine('error', err.toString());
+            }
+        }
+
+        function appendTerminalLine(kind, text) {
+            const history = document.getElementById('terminal-history');
+            const line = document.createElement('div');
+            if (kind === 'input') {
+                line.className = 'text-vscode-text font-semibold';
+                line.innerHTML = `<span class="text-emerald-400 mr-1.5">❯</span>${escapeHtml(text)}`;
+            } else if (kind === 'result') {
+                line.className = 'text-sky-400 pl-4';
+                line.textContent = `← ${text}`;
+            } else if (kind === 'error') {
+                line.className = 'text-rose-400 pl-4';
+                line.textContent = text;
+            } else {
+                line.className = 'text-vscode-textMuted pl-4';
+                line.textContent = text;
+            }
+            history.appendChild(line);
+            history.scrollTop = history.scrollHeight;
+        }
+
+        function clearConsole() {
+            document.getElementById('terminal-history').innerHTML = '';
+            document.getElementById('panel-output').innerHTML = '';
+            outputLogCount = 0;
+            document.getElementById('console-badge').classList.add('hidden');
+        }
+
+        /* ==========================================================================
+           6. SIDEBAR VIEWS, SEARCH, SOURCE CONTROL & SETTINGS
+           ========================================================================== */
+        function switchActivityView(viewName) {
+            if (state.activeActivityView === viewName && state.sidebarVisible) {
+                toggleSidebar();
+                return;
+            }
+            if (!state.sidebarVisible) toggleSidebar();
+
+            state.activeActivityView = viewName;
+            document.querySelectorAll('.sidebar-view').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`view-${viewName}`).classList.remove('hidden');
+
+            document.querySelectorAll('.activity-btn').forEach(btn => {
+                const isTarget = btn.dataset.view === viewName;
+                btn.classList.toggle('text-white', isTarget);
+                btn.classList.toggle('border-white', isTarget);
+                btn.classList.toggle('text-vscode-textMuted', !isTarget);
+                btn.classList.toggle('border-transparent', !isTarget);
+            });
+
+            if (viewName === 'git') renderGitChanges();
+        }
+
+        function toggleSidebar() {
+            state.sidebarVisible = !state.sidebarVisible;
+            document.getElementById('sidebar').classList.toggle('hidden', !state.sidebarVisible);
+            document.getElementById('sidebar-resizer').classList.toggle('hidden', !state.sidebarVisible);
+        }
+
+        function toggleBottomPanel() {
+            state.bottomPanelVisible = !state.bottomPanelVisible;
+            document.getElementById('bottom-panel').classList.toggle('hidden', !state.bottomPanelVisible);
+            document.getElementById('panel-resizer').classList.toggle('hidden', !state.bottomPanelVisible);
+        }
+
+        function switchBottomTab(tabName) {
+            state.activeBottomTab = tabName;
+            document.querySelectorAll('.panel-content').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`panel-${tabName}`).classList.remove('hidden');
+
+            document.querySelectorAll('.panel-tab').forEach(btn => {
+                const isTarget = btn.dataset.panel === tabName;
+                btn.classList.toggle('border-vscode-accent', isTarget);
+                btn.classList.toggle('text-white', isTarget);
+                btn.classList.toggle('border-transparent', !isTarget);
+                btn.classList.toggle('text-vscode-textMuted', !isTarget);
+            });
+
+            if (tabName === 'output') {
+                outputLogCount = 0;
+                document.getElementById('console-badge').classList.add('hidden');
+            }
+            if (tabName === 'terminal') {
+                document.getElementById('terminal-input').focus();
+            }
+        }
+
+        function performGlobalSearch(query) {
+            const resultsEl = document.getElementById('global-search-results');
+            if (!query.trim()) {
+                resultsEl.innerHTML = `<p class="text-vscode-textMuted text-center mt-6">Type to search across all project files.</p>`;
+                return;
+            }
+
+            const q = query.toLowerCase();
+            let matchesHtml = '';
+
+            state.files.forEach(file => {
+                const lines = file.content.split('\n');
+                const fileMatches = [];
+                lines.forEach((line, idx) => {
+                    if (line.toLowerCase().includes(q)) {
+                        fileMatches.push({ lineNum: idx + 1, text: line.trim() });
+                    }
+                });
+
+                if (fileMatches.length > 0) {
+                    matchesHtml += `
+                        <div class="mb-2">
+                            <div class="font-semibold text-vscode-text flex items-center justify-between bg-vscode-hover/50 px-2 py-1 rounded">
+                                <span>${file.name}</span>
+                                <span class="text-[10px] bg-vscode-accent/30 text-sky-300 px-1.5 rounded-full">${fileMatches.length}</span>
+                            </div>
+                            <div class="pl-2 mt-1 space-y-1">
+                                ${fileMatches.slice(0, 8).map(m => `
+                                    <div onclick="openFile('${file.id}')" class="cursor-pointer hover:bg-vscode-hover px-1.5 py-0.5 rounded truncate text-vscode-textMuted hover:text-white">
+                                        <span class="text-amber-400 mr-1">${m.lineNum}:</span>${escapeHtml(m.text)}
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    `;
+                }
+            });
+
+            resultsEl.innerHTML = matchesHtml || `<p class="text-vscode-textMuted text-center mt-6">No results found for "${escapeHtml(query)}".</p>`;
+        }
+
+        function updateGitBadge() {
+            const dirtyCount = state.files.filter(f => f.dirty).length;
+            const badge = document.getElementById('git-badge');
+            if (dirtyCount > 0) {
+                badge.textContent = dirtyCount;
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+        }
+
+        function renderGitChanges() {
+            const list = document.getElementById('git-changes-list');
+            const dirtyFiles = state.files.filter(f => f.dirty);
+            if (dirtyFiles.length === 0) {
+                list.innerHTML = `<p class="text-vscode-textMuted">Working tree clean.</p>`;
+                return;
+            }
+            list.innerHTML = dirtyFiles.map(f => `
+                <div onclick="openFile('${f.id}')" class="flex items-center justify-between px-2 py-1 rounded hover:bg-vscode-hover cursor-pointer">
+                    <span class="truncate">${f.name}</span>
+                    <span class="text-amber-400 font-bold text-[10px]">M</span>
+                </div>
+            `).join('');
+        }
+
+        function commitChanges() {
+            const msgInput = document.getElementById('git-commit-msg');
+            const msg = msgInput.value.trim() || 'Update workspace files';
+            state.files.forEach(f => f.dirty = false);
+            msgInput.value = '';
+            saveWorkspaceToStorage();
+            renderTabs();
+            renderFileTree();
+            renderGitChanges();
+            showToast(`Committed: "${msg}"`);
+        }
+
+        function setTheme(themeName) {
+            state.theme = themeName;
+            document.documentElement.classList.remove('theme-monokai', 'theme-github');
+            if (themeName === 'monokai') document.documentElement.classList.add('theme-monokai');
+            if (themeName === 'github-dark') document.documentElement.classList.add('theme-github');
+            document.getElementById('theme-selector').value = themeName;
+        }
+
+        function setEditorFontSize(size) {
+            state.fontSize = Number(size) || 14;
+            if (state.monacoInstance) {
+                state.monacoInstance.updateOptions({ fontSize: state.fontSize });
+            }
+            document.querySelector('.fallback-editor-wrap').style.fontSize = `${state.fontSize}px`;
+        }
+
+        function toggleWordWrap(enabled) {
+            state.wordWrap = enabled;
+            if (state.monacoInstance) {
+                state.monacoInstance.updateOptions({ wordWrap: enabled ? 'on' : 'off' });
+            }
+        }
+
+        function formatActiveDocument() {
+            if (state.monacoInstance && !state.useFallbackEditor) {
+                state.monacoInstance.getAction('editor.action.formatDocument').run();
+                showToast('Formatted active document');
+            } else {
+                showToast('Auto-format requires Monaco Editor');
+            }
+        }
+
+        /* ==========================================================================
+           7. COMMAND PALETTE & KEYBOARD SHORTCUTS
+           ========================================================================== */
+        const COMMANDS = [
+            { label: 'View: Toggle Primary Side Bar', shortcut: 'Ctrl+B', action: () => toggleSidebar() },
+            { label: 'View: Toggle Bottom Panel / Terminal', shortcut: 'Ctrl+`', action: () => toggleBottomPanel() },
+            { label: 'Run: Launch Live HTML/CSS/JS Preview', shortcut: 'Ctrl+Enter', action: () => runProject() },
+            { label: 'Run: Execute Active JS in Console', shortcut: 'Alt+R', action: () => runActiveJsInConsole() },
+            { label: 'File: New File', shortcut: 'Alt+N', action: () => promptCreateNode('file') },
+            { label: 'File: New Folder', shortcut: '', action: () => promptCreateNode('folder') },
+            { label: 'File: Save Active File', shortcut: 'Ctrl+S', action: () => saveActiveFile() },
+            { label: 'Preferences: Color Theme — Dark+ (Default)', shortcut: '', action: () => setTheme('dark-plus') },
+            { label: 'Preferences: Color Theme — Monokai Classic', shortcut: '', action: () => setTheme('monokai') },
+            { label: 'Preferences: Color Theme — GitHub Dark Dimmed', shortcut: '', action: () => setTheme('github-dark') },
+            { label: 'Terminal: Clear Console & Output', shortcut: '', action: () => clearConsole() },
+            { label: 'Workspace: Reset Default Starter Files', shortcut: '', action: () => resetWorkspace() },
+        ];
+
+        function openCommandPalette() {
+            const overlay = document.getElementById('command-palette-overlay');
+            const input = document.getElementById('command-palette-input');
+            overlay.classList.remove('hidden');
+            input.value = '';
+            filterCommands('');
+            input.focus();
+        }
+
+        function closeCommandPalette() {
+            document.getElementById('command-palette-overlay').classList.add('hidden');
+        }
+
+        function filterCommands(query) {
+            const list = document.getElementById('command-palette-list');
+            const q = query.toLowerCase();
+            const filtered = COMMANDS.filter(c => c.label.toLowerCase().includes(q));
+
+            list.innerHTML = filtered.map((cmd, idx) => `
+                <button onclick="executeCommand(${idx}, '${escapeHtml(query)}')" class="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-vscode-accent hover:text-white text-vscode-text transition">
+                    <span>${cmd.label}</span>
+                    ${cmd.shortcut ? `<kbd class="text-[10px] bg-vscode-bg/80 text-vscode-textMuted px-1.5 py-0.5 rounded border border-vscode-border">${cmd.shortcut}</kbd>` : ''}
+                </button>
+            `).join('');
+        }
+
+        function executeCommand(filteredIndex, query) {
+            const q = query.toLowerCase();
+            const filtered = COMMANDS.filter(c => c.label.toLowerCase().includes(q));
+            closeCommandPalette();
+            if (filtered[filteredIndex]) {
+                filtered[filteredIndex].action();
+            }
+        }
+
+        // Global Shortcuts
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'F1' || ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'p')) {
+                e.preventDefault();
+                openCommandPalette();
+            } else if (e.key === 'Escape') {
+                closeCommandPalette();
+            } else if ((e.ctrlKey || e.metaKey) && e.key === '`') {
+                e.preventDefault();
+                toggleBottomPanel();
+            } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+                e.preventDefault();
+                toggleSidebar();
+            } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+                e.preventDefault();
+                saveActiveFile();
+            }
+        });
+
+        /* ==========================================================================
+           8. SPLIT PANE DRAG RESIZERS & PERSISTENCE
+           ========================================================================== */
+        function initResizers() {
+            // Sidebar horizontal resize
+            const sidebar = document.getElementById('sidebar');
+            const sidebarResizer = document.getElementById('sidebar-resizer');
+            let isResizingX = false;
+
+            sidebarResizer.addEventListener('mousedown', () => {
+                isResizingX = true;
+                sidebarResizer.classList.add('active');
+                document.body.classList.add('resizing');
+            });
+
+            // Bottom panel vertical resize
+            const bottomPanel = document.getElementById('bottom-panel');
+            const panelResizer = document.getElementById('panel-resizer');
+            let isResizingY = false;
+
+            panelResizer.addEventListener('mousedown', () => {
+                isResizingY = true;
+                panelResizer.classList.add('active');
+                document.body.classList.add('resizing');
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (isResizingX) {
+                    const newWidth = Math.max(170, Math.min(480, e.clientX - 48));
+                    sidebar.style.width = `${newWidth}px`;
+                }
+                if (isResizingY) {
+                    const newHeight = Math.max(110, Math.min(window.innerHeight * 0.75, window.innerHeight - e.clientY - 24));
+                    bottomPanel.style.height = `${newHeight}px`;
+                }
+            });
+
+            window.addEventListener('mouseup', () => {
+                if (isResizingX || isResizingY) {
+                    isResizingX = false;
+                    isResizingY = false;
+                    sidebarResizer.classList.remove('active');
+                    panelResizer.classList.remove('active');
+                    document.body.classList.remove('resizing');
+                }
+            });
+        }
+
+        function saveWorkspaceToStorage() {
+            try {
+                localStorage.setItem('vscode_clone_files', JSON.stringify(state.files));
+                localStorage.setItem('vscode_clone_folders', JSON.stringify(state.folders));
+            } catch (e) {
+                console.warn('Storage quota exceeded or unavailable');
+            }
+        }
+
+        function resetWorkspace() {
+            state.files = structuredClone(DEFAULT_FILES);
+            state.folders = ['src'];
+            state.expandedFolders = { 'src': true };
+            state.openTabs = ['f-index', 'f-styles', 'f-app'];
+            state.activeFileId = 'f-index';
+            saveWorkspaceToStorage();
+            renderFileTree();
+            renderTabs();
+            loadFileIntoEditor(getActiveFile());
+            runProject();
+            showToast('Workspace reset to default files');
+        }
+
+        let toastTimer = null;
+        function showToast(message) {
+            const toast = document.getElementById('vscode-toast');
+            document.getElementById('vscode-toast-msg').textContent = message;
+            toast.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => toast.classList.add('hidden'), 2600);
+        }
+
+        function escapeHtml(str) {
+            return str.replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
+        /* ==========================================================================
+           9. BOOTSTRAP APPLICATION
+           ========================================================================== */
+        window.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            renderFileTree();
+            renderTabs();
+            initEditor();
+            initResizers();
+            runProject(); // Initial live preview render
+        });
+    </script>
+</body>
+</html>
+```
