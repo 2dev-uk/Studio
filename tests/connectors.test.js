@@ -71,18 +71,25 @@ test('an expired token is explained instead of surfacing a bare 401', async () =
   await assert.rejects(mgr.call('google', 'drive.list'), /Sign in with Google.*Invalid Credentials/);
 });
 
-test('GitHub Models chats through its own endpoint and lists text models by ID', async () => {
-  const seen = [];
-  const { mgr } = mk(async (u, o) => { seen.push({ u, o }); return reply(u.includes('/catalog/')
-    ? [{ id: 'openai/gpt-4.1', supported_output_modalities: ['text'] }, { id: 'openai/text-embedding-3-small', supported_output_modalities: ['embeddings'] }]
-    : { choices: [{ message: { content: 'hi' } }], usage: {} })(); });
-  mgr.save('githubmodels', { credentials: { apiKey: 'github_pat_x' } });
-  assert.deepEqual(await mgr.call('githubmodels', 'models'), ['openai/gpt-4.1']);
-  const r = await mgr.call('githubmodels', 'chat', { contents: [{ role: 'user', parts: [{ text: 'yo' }] }], model: 'openai/gpt-4.1', maxTokens: 50 });
-  assert.equal(r.text, 'hi');
-  assert.equal(seen[1].u, 'https://models.github.ai/inference/chat/completions');
-  assert.equal(seen[1].o.headers.Authorization, 'Bearer github_pat_x');
-  assert.deepEqual(JSON.parse(seen[1].o.body), { model: 'openai/gpt-4.1', messages: [{ role: 'user', content: 'yo' }], max_tokens: 50 });
+test('file tree listings: GitHub in one recursive call, Drive one folder at a time', async () => {
+  let url;
+  const gh = mk(async (u) => { url = u; return reply({ truncated: false, tree: [{ path: 'src', type: 'tree' }, { path: 'src/a.js', type: 'blob', size: 5 }] })(); }).mgr;
+  gh.save('github', { credentials: { token: 'ghp_x' } });
+  assert.deepEqual(await gh.call('github', 'contents.list', { repo: 'o/r', ref: 'main', recursive: true }), { truncated: false, items: [{ path: 'src/a.js', size: 5 }] });
+  assert.equal(url, 'https://api.github.com/repos/o/r/git/trees/main?recursive=1');
+  await assert.rejects(gh.call('github', 'contents.list', { repo: 'o/r', ref: '../x', recursive: true }), /Bad branch/);
+
+  const gd = mk(async (u) => { url = u; return reply({ files: [{ id: 'f1', name: 'Notes', mimeType: 'text/plain' }] })(); }).mgr;
+  gd.save('google', { credentials: { accessToken: 'tok' } });
+  assert.equal((await gd.call('google', 'drive.list', { parent: 'abc_1' }))[0].id, 'f1');
+  assert.match(decodeURIComponent(url), /q='abc_1' in parents and trashed=false/);
+  await assert.rejects(gd.call('google', 'drive.list', { parent: "x' or 'y" }), /Bad folder id/);
+});
+
+test('a blocked or failed network call names the host instead of "Failed to fetch"', async () => {
+  const { mgr } = mk(async () => { throw new TypeError('Failed to fetch'); });
+  mgr.save('openai', { credentials: { apiKey: 'sk-x' } });
+  await assert.rejects(mgr.call('openai', 'models'), e => e.code === 'network' && /could not reach api\.openai\.com/.test(e.message));
 });
 
 test('custom connectors are added per instance and call with their header', async () => {

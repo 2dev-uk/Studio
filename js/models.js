@@ -5,7 +5,6 @@ export const PRICING_LINKS = {
   gemini: 'https://ai.google.dev/gemini-api/docs/pricing',
   openai: 'https://openai.com/api/pricing/',
   anthropic: 'https://www.anthropic.com/pricing#api',
-  githubmodels: 'https://docs.github.com/en/billing/concepts/product-billing/github-models',
 };
 
 const M = 1048576, K = 1000;
@@ -46,7 +45,6 @@ export const SUGGESTED = {
   gemini: ['gemini-flash-latest', 'gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'],
   openai: ['gpt-4o-mini', 'gpt-4.1', 'gpt-4.1-mini', 'o4-mini'],
   anthropic: ['claude-sonnet-4-5', 'claude-haiku-4-5', 'claude-opus-4-1'],
-  githubmodels: ['openai/gpt-4.1-mini', 'openai/gpt-4.1', 'openai/gpt-4o-mini'],
 };
 
 // Text-chat models only: drops speech, image/video generation, embeddings, moderation and realtime variants

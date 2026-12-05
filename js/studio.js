@@ -8,6 +8,7 @@ import { highlight, detectFormat } from './highlight.js';
 import { md, esc } from './markdown.js';
 import { docxText } from './docx.js';
 import { loadChat, saveChat } from './chat-store.js';
+import { initFileBrowser, SOURCES } from './file-browser.js';
 import { isChatModel, modelInfo, estimateCost, fmtUsd, fmtTokens, SUGGESTED, PRICING_LINKS } from './models.js';
 
 const $ = (id) => document.getElementById(id);
@@ -365,48 +366,23 @@ $('ctx-pick').onclick = () => $('ctx-input').click();
 $('ctx-input').onchange = async (e) => { await addCtx(e.target.files); e.target.value = ''; };
 $('ctx-list').addEventListener('click', (e) => { const i = e.target.dataset.crm; if (i === undefined) return; ctxFiles.splice(+i, 1); renderCtx(); renderGauge(); });
 
-/* Browse GitHub, Google Drive and OneDrive and add chosen files to context. */
-const SOURCES = [
-  { type: 'github', label: 'GitHub' }, { type: 'google', label: 'Google Drive' }, { type: 'microsoft', label: 'OneDrive' }
-];
+/* Browse GitHub, Google Drive and OneDrive in a selectable file tree (js/file-browser.js). */
 const MAX_CTX = 200_000;
-let br = null; // { type, stack: [{ repo?, path?|id? }], items }
-const brCall = (cap, args) => mgr.call(br.type, cap, args);
-async function brLoad() {
-  const box = $('ctx-browse'); box.classList.remove('hidden');
-  box.innerHTML = '<div class="text-xs text-slate-400">Loading…</div>';
-  try {
-    const at = br.stack.at(-1);
-    if (br.type === 'github') br.items = !at ? (await brCall('repos.list')).map((r) => ({ name: r.full_name, dir: true, repo: r.full_name, path: '' })) : (await brCall('contents.list', at)).map((x) => ({ name: x.name, dir: x.type === 'dir', repo: at.repo, path: x.path }));
-    else if (br.type === 'google') br.items = (await brCall('drive.list')).map((f) => ({ name: f.name, dir: false, id: f.id, mimeType: f.mimeType }));
-    else br.items = (await brCall('files.children', { id: at?.id })).map((f) => ({ name: f.name, dir: !!f.folder, id: f.id }));
-  } catch (err) { box.innerHTML = `<div class="text-xs text-rose-300">${esc(REASONS[err.code] || err.message)}</div>`; return; }
-  box.innerHTML = `<div class="flex items-center gap-2 text-[11px] font-mono text-slate-400 mb-1"><span class="font-semibold text-slate-200">${esc(SOURCES.find((x) => x.type === br.type).label)}</span>${br.stack.length ? '<button data-bk class="underline">← Back</button>' : ''}<button data-bx class="ml-auto underline">Close</button></div>`
-    + `<div class="max-h-56 overflow-y-auto flex flex-col">${br.items.map((x, n) => `<button data-bi="${n}" class="text-left text-xs px-2 py-1 rounded hover:bg-slate-800 truncate">${x.dir ? '📁' : '📄'} ${esc(x.name)}</button>`).join('') || '<div class="text-xs text-slate-500">Nothing here.</div>'}</div>`;
-}
+const browser = initFileBrowser({
+  mgr, box: $('ctx-browse'), esc, reasons: REASONS,
+  onAdd: (f) => ctxFiles.push({ name: f.name, mime: 'text/plain', text: String(f.text).slice(0, MAX_CTX) }),
+  onDone: () => { renderCtx(); renderGauge(); },
+  onError: (msg) => addError(msg),
+});
 $('ctx-sources').innerHTML = SOURCES.map((x) => `<button type="button" data-src="${x.type}" class="chip">${x.label}</button>`).join('');
 function renderSources() {
   $('ctx-sources').querySelectorAll('[data-src]').forEach((b) => {
-    const cap = { github: 'contents.read', google: 'drive.read', microsoft: 'files.read' }[b.dataset.src], g = mgr.can(b.dataset.src, cap);
+    const g = mgr.can(b.dataset.src, SOURCES.find((x) => x.type === b.dataset.src).cap);
     b.disabled = !g.ok; b.title = g.ok ? 'Browse and add files' : (REASONS[g.reason] || g.reason);
   });
 }
 mgr.onChange(renderSources); renderSources();
-$('ctx-sources').addEventListener('click', (e) => { const b = e.target.closest('[data-src]'); if (!b || b.disabled) return; br = { type: b.dataset.src, stack: [] }; brLoad(); });
-$('ctx-browse').addEventListener('click', async (e) => {
-  if (e.target.closest('[data-bx]')) { $('ctx-browse').classList.add('hidden'); br = null; return; }
-  if (e.target.closest('[data-bk]')) { br.stack.pop(); brLoad(); return; }
-  const b = e.target.closest('[data-bi]'); if (!b) return;
-  const x = br.items[+b.dataset.bi];
-  if (x.dir) { br.stack.push(br.type === 'github' ? { repo: x.repo, path: x.path } : { id: x.id }); brLoad(); return; }
-  b.textContent = '⏳ ' + x.name;
-  try {
-    const r = await brCall({ github: 'contents.read', google: 'drive.read', microsoft: 'files.read' }[br.type], br.type === 'github' ? { repo: x.repo, path: x.path } : { id: x.id, name: x.name, mimeType: x.mimeType });
-    if (r.text == null) addError(`${x.name} can't be read as text.`);
-    else { ctxFiles.push({ name: x.name, mime: 'text/plain', text: String(r.text).slice(0, MAX_CTX) }); renderCtx(); renderGauge(); }
-  } catch (err) { addError(err.message); }
-  b.textContent = '✓ ' + x.name;
-});
+$('ctx-sources').addEventListener('click', (e) => { const b = e.target.closest('[data-src]'); if (b && !b.disabled) browser.open(b.dataset.src); });
 
 const zone = $('ctx-drop');
 ['dragenter', 'dragover'].forEach((ev) => zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.add('border-sky-400'); }));
@@ -632,7 +608,7 @@ async function send(rawText) {
     renderAll();
   } catch (err) {
     if (err.name === 'AbortError') $('st-http').textContent = 'CANCELLED';
-    else { telemetry(err); addError(err.code === 'http' ? err.message : `${err.code || 'Network'} failure: ${err.message}`); }
+    else { telemetry(err); addError(err.code ? err.message : `Request failed: ${err.message}`); }
   } finally {
     state.busy = false; state.abort = null;
     const pi = state.history.indexOf(pending); if (pi >= 0) state.history.splice(pi, 1);
@@ -871,6 +847,7 @@ async function boot() {
     if (legacy && !vault.locked && !vault.get('gemini')) mgr.save('gemini', { credentials: { apiKey: legacy }, remember: !!localStorage.getItem(LEGACY_KEY) });
     localStorage.removeItem(LEGACY_KEY); sessionStorage.removeItem(LEGACY_KEY);
   } catch { /* storage blocked */ }
+  try { if (!vault.locked && vault.get('githubmodels')) mgr.remove('githubmodels'); } catch { /* retired connector: nothing to clean */ }
   await restoreChat();
   renderConnectors(); renderCtx(); renderAll(); syncSend(); renderStorageNote(); armAutoLock(); renderOffline();
   if (vault.locked || vault.keyLost) setPanel(true);

@@ -3,7 +3,7 @@
 const CACHE = '2dev-shell-v1';
 const CDN = ['cdn.tailwindcss.com', 'fonts.googleapis.com', 'fonts.gstatic.com', 'cdn.simpleicons.org'];
 const SHELL = ['./', './index.html', './manifest.json', './icons/icon.svg',
-  ...['studio', 'securevault', 'icons', 'connectors', 'storage-driver', 'offline', 'model-adapter', 'highlight', 'models', 'sigv4', 'markdown', 'docx', 'chat-store'].map((m) => `./js/${m}.js`)];
+  ...['studio', 'securevault', 'icons', 'connectors', 'storage-driver', 'offline', 'model-adapter', 'highlight', 'models', 'sigv4', 'markdown', 'docx', 'chat-store', 'file-tree', 'file-browser'].map((m) => `./js/${m}.js`)];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(SHELL.map((u) => c.add(u)))).then(() => self.skipWaiting()));

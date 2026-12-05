@@ -13,6 +13,7 @@ Status legend: ✅ works (implemented and covered by a test or a browser check) 
 | PDF attachments | 🧪 | Sent to the model as-is; needs a model that reads PDFs (Gemini, Claude, OpenAI) |
 | Markdown rendering of replies (sanitised, `js/markdown.js`) | ✅ | Headings, quotes, code, nested lists, tables, links (http/https/mailto only). Remote images are not loaded |
 | Conversation kept across reloads (`js/chat-store.js`) | ✅ | Stored in IndexedDB on this device, with its context files. **Clear** asks first |
+| Add context files from GitHub, Google Drive, OneDrive (`js/file-browser.js`) | ✅ tree UI and requests tested; 🧪 live | One selectable file tree for all three: tick files or whole folders, see the size and token estimate, then **Add** (up to 60 per add). GitHub: filter your repositories or type `owner/name` for any public one; the whole tree loads at once. Drive and OneDrive: folders load when opened. Files that cannot be read as text are greyed out |
 | Pin a reply as a single "live box" that receives every revision; ◀ Back / ▶ step through versions, `{ }` JSON shows them all, ✎ edit, ↩ restore | ✅ | Older versions are never lost. "📌 New box" starts an empty one |
 | Reset conversation to any point | ✅ | Reset also restores the file context of that point |
 | Quick prompt chips under the composer | ✅ | One click sends the prompt |
@@ -43,7 +44,6 @@ Open **Connections** (top right). Each integration is a *driver* with credential
 | Google Gemini | chat, list models, transcribe | ✅ gating/persistence tested; 🧪 live calls |
 | OpenAI-compatible (OpenAI, OpenRouter, Groq, Ollama…) | chat, list models | 🧪 |
 | Anthropic Claude | chat, list models | 🧪 |
-| GitHub Models (fine-grained token, *Models: Read-only*) | chat, list models | 🧪 request shape ✅ tested. This is GitHub's hosted model catalogue; GitHub Copilot chat itself has no public API |
 | Microsoft 365 (Graph token) | OneDrive files, Outlook mail, Calendar (read) | 🧪 scope check and file download path ✅ tested |
 | Google Workspace (OAuth token) | Drive files, Gmail list, Calendar (read); scope check via tokeninfo | 🧪 |
 | AWS (IAM key, SigV4) | STS identity, S3 list buckets | 🧪 signing ✅ (AWS test vector); AWS endpoints often lack browser CORS, so calls may fail without a proxy |
@@ -91,7 +91,7 @@ Chips under **Connected actions** run a permitted read capability and attach the
 
 ## 7. Development
 
-- `npm test` runs the Node tests (51 passing): storage/lineage/model/chat, Markdown rendering, `.docx` extraction, plus `tests/connectors.test.js` (permission gating, scope handling, custom APIs, vault persistence, SigV4 vector) and `tests/securevault.test.js` (encryption, lock/unlock, migration).
+- `npm test` runs the Node tests (54 passing): storage/lineage/model/chat, Markdown rendering, `.docx` extraction, plus `tests/connectors.test.js` (permission gating, scope handling, custom APIs, vault persistence, SigV4 vector) and `tests/securevault.test.js` (encryption, lock/unlock, migration).
 - Tailwind and fonts load from CDNs. `sw.js` caches the app files and those CDN files after the first online visit, so the page opens and stays styled offline; provider calls still need internet.
 - Offline: an amber bar lists Google Drive files saved with the "Drive: save recent files for offline use" action; click one to add it to the context files. 🧪 (bar ✅, Drive sync needs a live token)
 - Default models come from the first entry per provider in `SUGGESTED` (`js/models.js`); update that list when providers rename models.

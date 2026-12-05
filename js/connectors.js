@@ -14,7 +14,14 @@ async function http(ctx, url, { method = 'GET', headers = {}, body, signal } = {
   if (globalThis.navigator?.onLine === false) throw new ConnectorError('offline', `${ctx.label}: you are offline. Reconnect to use this service.`);
   const t0 = performance.now();
   const payload = body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body);
-  const r = await ctx.fetch(url, { method, headers: { ...(payload && typeof body !== 'string' ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: payload, signal });
+  let r;
+  try { r = await ctx.fetch(url, { method, headers: { ...(payload && typeof body !== 'string' ? { 'Content-Type': 'application/json' } : {}), ...headers }, body: payload, signal }); }
+  catch (err) {
+    if (err?.name === 'AbortError') throw err;
+    // The browser gives no detail ("Failed to fetch"), so say what was being reached and the usual causes.
+    let host = url; try { host = new URL(url).host; } catch { /* keep as given */ }
+    throw new ConnectorError('network', `${ctx.label}: the browser could not reach ${host}. Usual causes: the service does not accept calls from web pages (CORS), an ad or privacy blocker stopped it, the address is wrong, or the connection dropped.`);
+  }
   const text = await r.text();
   let data = text; try { data = JSON.parse(text); } catch { /* keep text (XML etc.) */ }
   const meta = { status: r.status, ms: Math.round(performance.now() - t0), bytes: payload ? new TextEncoder().encode(payload).length : 0, headers: r.headers, raw: data };
@@ -106,21 +113,6 @@ class OpenAIDriver extends Driver {
   }
 }
 
-// GitHub's hosted model catalogue: the OpenAI chat format behind a GitHub token (this is not Copilot chat).
-class GithubModelsDriver extends OpenAIDriver {
-  static type = 'githubmodels'; static label = 'GitHub Models'; static category = 'ai';
-  static help = 'Chat with the models GitHub hosts (OpenAI, Meta, Mistral and others) using your GitHub account. Create a fine-grained personal access token and set the account permission “Models” to Read-only; nothing else is needed. Model IDs look like openai/gpt-4.1.';
-  static authHint = 'GitHub rejected the token: it needs the “Models: Read-only” account permission and must not be expired.';
-  static link = 'https://github.com/settings/personal-access-tokens/new';
-  static fields = [{ id: 'apiKey', label: 'Fine-grained token with Models access', secret: true, placeholder: 'github_pat_…' }];
-  get base() { return 'https://models.github.ai/inference'; }
-  async run(cap, a = {}) {
-    if (cap !== 'models') return super.run(cap, { ...a, model: a.model || SUGGESTED.githubmodels[0] });
-    const { data } = await http(this.ctx, 'https://models.github.ai/catalog/models', { headers: this.h });
-    return (Array.isArray(data) ? data : []).filter(m => !m.supported_output_modalities || m.supported_output_modalities.includes('text')).map(m => m.id);
-  }
-}
-
 class AnthropicDriver extends Driver {
   static type = 'anthropic'; static label = 'Anthropic Claude'; static category = 'ai';
   static help = 'Anthropic API key (called directly from the browser)'; static link = 'https://console.anthropic.com/settings/keys';
@@ -202,6 +194,11 @@ class GoogleDriver extends Driver {
     return out;
   }
   async run(cap, a = {}) {
+    if (cap === 'drive.list' && a.parent) { // one folder's contents, for the file tree ('root' is My Drive)
+      if (!/^[\w-]+$/.test(a.parent)) throw new ConnectorError('args', 'Bad folder id');
+      const q = encodeURIComponent(`'${a.parent}' in parents and trashed=false`);
+      return (await this.#g(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=folder,name&pageSize=200&fields=files(id,name,mimeType,size)`)).files || [];
+    }
     if (cap === 'drive.list') return (await this.#g('https://www.googleapis.com/drive/v3/files?pageSize=25&fields=files(id,name,mimeType,modifiedTime)')).files;
     if (cap === 'drive.sync') return this.sync();
     if (cap === 'drive.read') { if (!/^[\w-]+$/.test(a.id || '')) throw new ConnectorError('args', 'Bad file id'); return { name: a.name, text: await this.#body({ id: a.id, mimeType: a.mimeType }) }; }
@@ -324,12 +321,18 @@ class GithubDriver extends Driver {
     if (cap === 'contents.list' || cap === 'contents.read') {
       if (!/^[\w-][\w.-]*\/(?!\.{1,2}$)[\w.-]+$/.test(a.repo || '')) throw new ConnectorError('args', 'Bad repository name');
       const path = String(a.path || '').split('/').filter(Boolean).map(encodeURIComponent).join('/'), u = `https://api.github.com/repos/${a.repo}/contents/${path}`;
+      if (cap === 'contents.list' && a.recursive) { // whole repository in one call, for the file tree
+        const ref = a.ref || 'HEAD';
+        if (!/^[\w./-]+$/.test(ref) || ref.includes('..')) throw new ConnectorError('args', 'Bad branch name');
+        const d = await g(`/repos/${a.repo}/git/trees/${ref}?recursive=1`);
+        return { truncated: !!d.truncated, items: (d.tree || []).filter(x => x.type === 'blob').map(x => ({ path: x.path, size: x.size })) };
+      }
       if (cap === 'contents.list') { const d = await g(`/repos/${a.repo}/contents/${path}`); return Array.isArray(d) ? d.map(x => ({ name: x.name, path: x.path, type: x.type, size: x.size })) : []; }
       const t = (await http(this.ctx, u, { headers: { ...this.h, Accept: 'application/vnd.github.raw+json' } })).data;
       return { name: a.path, text: typeof t === 'string' ? t : JSON.stringify(t, null, 2) };
     }
     if (cap === 'user.read') return g('/user');
-    if (cap === 'repos.list') return (await g('/user/repos?per_page=30&sort=updated')).map(r => ({ full_name: r.full_name, private: r.private, description: r.description }));
+    if (cap === 'repos.list') return (await g('/user/repos?per_page=100&sort=updated')).map(r => ({ full_name: r.full_name, private: r.private, description: r.description, default_branch: r.default_branch }));
     if (cap === 'issues.list') return (await g('/issues?per_page=30')).map(i => ({ repo: i.repository?.full_name, number: i.number, title: i.title, url: i.html_url }));
     return (await http(this.ctx, `https://api.github.com/repos/${a.repo}/issues`, { method: 'POST', headers: this.h, body: { title: a.title, body: a.body || '' } })).data;
   }
@@ -372,7 +375,7 @@ class CustomDriver extends Driver {
   async run(cap, a = {}) { return (await http(this.ctx, this.url(a.path), { method: cap === 'get' ? 'GET' : 'POST', headers: this.h, body: cap === 'post' ? a.body ?? {} : undefined })).data; }
 }
 
-export const DRIVERS = [GeminiDriver, OpenAIDriver, AnthropicDriver, GithubModelsDriver, MicrosoftDriver, GoogleDriver, AwsDriver, GcpDriver, GithubDriver, MetaDriver, CustomDriver];
+export const DRIVERS = [GeminiDriver, OpenAIDriver, AnthropicDriver, MicrosoftDriver, GoogleDriver, AwsDriver, GcpDriver, GithubDriver, MetaDriver, CustomDriver];
 
 /* ---------- Manager ---------- */
 const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'api';
